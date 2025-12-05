@@ -1,0 +1,57 @@
+/* Paleta de Cores Rei Ayanami / Evangelion */
+:root {
+  /* Cores principais - Azul Ayanami */
+  --ayanami-blue: #3d629d;
+  --ayanami-light-blue: #98c6fa;
+  --ayanami-dark-blue: #040c13;
+  --ayanami-deep-blue: #2d4b7f;
+  --ayanami-midnight: #132455;
+  
+  /* Cores complementares */
+  --moon-silver: #e6e6e6;
+  --lilith-white: #f5f5f5;
+  --eva-purple: #8b5cf6;
+  --shinji-orange: #f97316;
+  --asuka-red: #dc2626;
+  
+  /* Tons de cinza */
+  --dark-shadow: #0a0a0a;
+  --light-shadow: #1a1a1a;
+  --text-light: #ffffff;
+  --text-gray: #d4d4d4;
+  --text-dark: #94a3b8;
+  
+  /* Elementos UI */
+  --border-color: rgba(61, 98, 157, 0.3);
+  --card-shadow: 0 8px 32px rgba(4, 12, 19, 0.3);
+  --hover-glow: 0 0 20px rgba(152, 198, 250, 0.3);
+  
+  /* Gradientes */
+  --gradient-blue: linear-gradient(135deg, #3d629d 0%, #132455 100%);
+  --gradient-light: linear-gradient(135deg, #98c6fa 0%, #3d629d 100%);
+  --gradient-dark: linear-gradient(135deg, #040c13 0%, #132455 100%);
+  
+  /* Transições */
+  --transition-fast: 0.2s ease;
+  --transition-normal: 0.3s ease;
+  --transition-slow: 0.5s ease;
+  
+  /* Bordas */
+  --border-radius-sm: 6px;
+  --border-radius-md: 12px;
+  --border-radius-lg: 20px;
+  --border-radius-xl: 30px;
+  
+  /* Espaçamentos */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --spacing-xxl: 48px;
+  
+  /* Fontes */
+  --font-heading: 'Exo 2', 'Orbitron', sans-serif;
+  --font-body: 'Inter', 'Segoe UI', sans-serif;
+  --font-japanese: 'Noto Sans JP', sans-serif;
+}
