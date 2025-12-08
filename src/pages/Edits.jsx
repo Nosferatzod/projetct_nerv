@@ -32,8 +32,16 @@ const Edits = () => {
     },
     {
       id: 3,
-      title: '⚬ RAZEGOD ✝︎ - She is',
+      title: 'EKKSTACY - i walk this earth all by myself',
       filename: 'eva03.mp4',
+      creator: 'EvangelionFan',
+      description: 'Creditos ao canal: ＴＲＡＳＨ 新 ドラゴン ',
+      tags: ['compilation', 'highlights', 'classic']
+    },
+    {
+      id: 4,
+      title: '⚬ RAZEGOD ✝︎ - She is',
+      filename: 'eva04.mp4',
       creator: 'EvangelionFan',
       description: 'Creditos ao canal: ＴＲＡＳＨ 新 ドラゴン ',
       tags: ['compilation', 'highlights', 'classic']
@@ -121,7 +129,6 @@ const Edits = () => {
 
           <div className="video-info">
             <h3>{edits[currentEdit]?.title}</h3>
-            <p className="creator">Por: {edits[currentEdit]?.creator}</p>
             <p className="description">{edits[currentEdit]?.description}</p>
             
 

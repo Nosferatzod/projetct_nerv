@@ -3,11 +3,9 @@ import { collection, doc, setDoc, getDocs } from 'firebase/firestore';
 
 export const initializeSampleData = async () => {
   try {
-    // Verificar se já existem dados
     const wallpapersSnapshot = await getDocs(collection(db, 'wallpapers'));
     
     if (wallpapersSnapshot.empty) {
-      // Adicionar wallpapers de exemplo
       const sampleWallpapers = [
         {
           id: '1',
@@ -39,14 +37,9 @@ export const initializeSampleData = async () => {
         await setDoc(doc(db, 'wallpapers', wallpaper.id), wallpaper);
       }
 
-      console.log('✅ Dados de exemplo inicializados!');
+      console.log('Dados de exemplo inicializados!');
     }
   } catch (error) {
-    console.error('❌ Erro ao inicializar dados:', error);
+    console.error('Erro ao inicializar dados:', error);
   }
 };
-
-// Para usar em desenvolvimento, adicione no App.js:
-// useEffect(() => {
-//   initializeSampleData();
-// }, []);

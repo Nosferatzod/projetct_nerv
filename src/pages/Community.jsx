@@ -192,10 +192,9 @@ const Community = () => {
               <textarea
                 value={newTheory.content}
                 onChange={(e) => setNewTheory({...newTheory, content: e.target.value})}
-                placeholder="Desenvolva sua teoria aqui... (mínimo 100 caracteres)"
+                placeholder="Desenvolva seu comentario aqui..."
                 rows="6"
                 className="ayanami-input"
-                minLength="100"
                 required
                 disabled={submitting}
               />
@@ -290,11 +289,6 @@ const Community = () => {
                           <span className="theory-category">
                             {categories.find(c => c.id === theory.category)?.icon}
                             {categories.find(c => c.id === theory.category)?.name}
-                          </span>
-                          <span className="theory-date">
-                            {theory.createdAt?.toDate ? 
-                              new Date(theory.createdAt.toDate()).toLocaleDateString('pt-BR') : 
-                              'Data desconhecida'}
                           </span>
                         </div>
                       </div>
