@@ -78,6 +78,46 @@ Campo: admin (boolean) = true
 
 ---
 
+## Deploy na Vercel
+
+O `vercel.json` já está configurado (SPA rewrites, cache e cabeçalhos de
+segurança). O que falta é feito pelo painel:
+
+### As variáveis de ambiente
+
+O Vite **embute** as variáveis `VITE_*` no bundle durante o build — elas não
+são lidas em tempo de execução. Consequência prática: definir uma variável
+depois **não altera um build já publicado**; é preciso um novo deploy.
+
+Settings → **Environment Variables** → adicione as seis chaves marcando
+*Production*, *Preview* e *Development*:
+
+```
+VITE_FIREBASE_API_KEY
+VITE_FIREBASE_AUTH_DOMAIN
+VITE_FIREBASE_PROJECT_ID
+VITE_FIREBASE_STORAGE_BUCKET
+VITE_FIREBASE_MESSAGING_SENDER_ID
+VITE_FIREBASE_APP_ID
+```
+
+Cole os valores do seu `.env` local, **sem aspas**. Depois: Deployments →
+Redeploy, **desmarcando "Use existing Build Cache"**.
+
+### O domínio autorizado
+
+Console Firebase → Authentication → Settings → **Authorized domains** →
+adicione `seu-projeto.vercel.app`. Sem isso o login falha com
+`auth/unauthorized-domain` — mesmo com as variáveis corretas.
+
+### Se der errado
+
+Falhas de inicialização agora aparecem **na tela**, com o motivo e o que
+fazer, em vez de deixar a página presa no "INICIALIZANDO MAGI" com o erro
+escondido no console.
+
+---
+
 ## 🔴 O problema mais urgente: 400 MB de mídia no repositório
 
 ```

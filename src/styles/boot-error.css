@@ -1,0 +1,72 @@
+/* Tela de falha de inicialização — ver src/main.jsx */
+
+.boot-erro {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: var(--space-5);
+  background: var(--bg-void);
+}
+
+.boot-erro__caixa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 62ch;
+  padding: var(--space-6);
+  background: var(--bg-surface);
+  border: 1px solid var(--line-accent);
+  border-left-width: 3px;
+}
+
+.boot-erro__tag {
+  color: var(--nerv-red);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-terminal);
+  text-transform: uppercase;
+}
+
+.boot-erro__titulo {
+  font-size: var(--text-2xl);
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+
+.boot-erro__msg {
+  padding: var(--space-3);
+  background: var(--bg-void);
+  border: 1px solid var(--line-soft);
+  color: var(--nerv-amber);
+  font-size: var(--text-xs);
+  /* Mensagens de erro são largas; quebram dentro da caixa em vez de
+     esticar a página na horizontal. */
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.boot-erro__ajuda {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.boot-erro__ajuda ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-left: var(--space-5);
+}
+
+.boot-erro__ajuda code {
+  padding: 0.1em 0.35em;
+  background: var(--bg-void);
+  border: 1px solid var(--line-soft);
+  color: var(--nerv-amber);
+}
+
+.boot-erro__ajuda strong {
+  color: var(--text-primary);
+}
