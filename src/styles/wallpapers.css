@@ -1,235 +1,215 @@
-@import './variables.css';
+/* ============================================================
+   Galeria de wallpapers
+   ============================================================ */
 
-.wallpapers-container {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: var(--spacing-lg);
-}
-
-.wallpapers-header {
-  text-align: center;
-  margin-bottom: var(--spacing-xl);
-}
-
-.wallpapers-controls {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--spacing-xl);
-  flex-wrap: wrap;
-  gap: var(--spacing-md);
-}
-
-.search-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-md);
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid var(--eva-border);
-  border-radius: var(--border-radius-md);
-  padding: var(--spacing-sm) var(--spacing-md);
-  flex: 1;
-  max-width: 400px;
-}
-
-.search-bar svg {
-  color: var(--eva-light-gray);
-}
-
-.search-bar input {
-  background: none;
-  border: none;
-  color: white;
-  font-size: 1rem;
-  width: 100%;
-}
-
-.search-bar input:focus {
-  outline: none;
-}
-
-.filter-buttons {
-  display: flex;
-  gap: var(--spacing-sm);
-  flex-wrap: wrap;
-}
-
-.filter-btn {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm) var(--spacing-md);
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid var(--eva-border);
-  color: white;
-  border-radius: var(--border-radius-md);
-  cursor: pointer;
-  font-size: 0.9rem;
-  transition: all var(--transition-fast);
-}
-
-.filter-btn:hover {
-  background: rgba(255, 23, 68, 0.1);
-  border-color: var(--eva-red);
-}
-
-.filter-btn.active {
-  background: var(--eva-red);
-  border-color: var(--eva-red);
-}
-
-.wallpapers-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: var(--spacing-lg);
-  margin-bottom: var(--spacing-xl);
-}
-
-.wallpaper-card {
-  overflow: hidden;
-  transition: transform var(--transition-normal);
-}
-
-.wallpaper-card:hover {
-  transform: translateY(-10px);
-}
-
-.wallpaper-image {
-  position: relative;
-  width: 100%;
-  height: 200px;
-  overflow: hidden;
-}
-
-.wallpaper-image img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform var(--transition-normal);
-}
-
-.wallpaper-card:hover .wallpaper-image img {
-  transform: scale(1.1);
-}
-
-.wallpaper-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.8), transparent);
+.wp {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  padding: var(--spacing-md);
-  opacity: 0;
-  transition: opacity var(--transition-normal);
+  gap: var(--space-5);
 }
 
-.wallpaper-card:hover .wallpaper-overlay {
+.wp__controles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.wp__busca {
+  flex: 1;
+  min-width: 16rem;
+  max-width: 28rem;
+}
+
+.wp__contagem {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-terminal);
+  text-transform: uppercase;
+}
+
+/* ---------- Grade ------------------------------------------- */
+
+.wp__grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: var(--space-4);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.wpcard {
+  --cut: var(--cut-sm);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: border-color var(--dur-normal) var(--ease-out);
+}
+
+.wpcard:hover {
+  border-color: var(--line-accent);
+}
+
+.wpcard__abrir {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+
+.wpcard__abrir .smartimg__img {
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+
+.wpcard:hover .smartimg__img {
+  transform: scale(1.05);
+}
+
+/* Lupa que aparece no hover/foco. */
+.wpcard__lupa {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(10 10 11 / 0.55);
+  color: var(--nerv-amber);
+  font-size: var(--text-xl);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.wpcard:hover .wpcard__lupa,
+.wpcard__abrir:focus-visible .wpcard__lupa {
   opacity: 1;
 }
 
-.favorite-btn {
-  align-self: flex-end;
-  background: rgba(0, 0, 0, 0.5);
-  border: none;
-  color: white;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  cursor: pointer;
+/* ---------- Barra de ações ---------------------------------- */
+
+.wpcard__barra {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-  transition: all var(--transition-fast);
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-top: 1px solid var(--line-faint);
 }
 
-.favorite-btn:hover {
-  background: var(--eva-red);
-  color: white;
-}
-
-.favorite-btn .favorited {
-  color: var(--eva-red);
-}
-
-.download-btn {
-  align-self: center;
-  padding: var(--spacing-sm) var(--spacing-lg);
-}
-
-.wallpaper-info {
-  padding: var(--spacing-md);
-}
-
-.wallpaper-info h3 {
-  font-size: 1.1rem;
-  margin-bottom: var(--spacing-sm);
-  color: var(--eva-cyan);
-  white-space: nowrap;
+.wpcard__titulo {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.wallpaper-meta {
+.wpcard__acoes {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  gap: var(--space-1);
 }
 
-.resolution {
-  background: var(--eva-purple);
-  color: white;
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border-radius: var(--border-radius-sm);
-  font-size: 0.8rem;
-  font-weight: bold;
+.wpcard__btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--text-muted);
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
 }
 
-.stats {
-  display: flex;
-  gap: var(--spacing-lg);
-  color: var(--eva-light-gray);
-  font-size: 0.9rem;
+.wpcard__btn:hover {
+  background: var(--line-faint);
+  color: var(--text-primary);
 }
 
-.stats span {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
+.wpcard__btn.is-on {
+  color: var(--nerv-red);
 }
 
-.stats svg {
-  color: var(--eva-red);
+.wp__mais {
+  display: grid;
+  place-items: center;
+  padding-block: var(--space-4);
 }
 
-.no-results {
-  text-align: center;
-  padding: var(--spacing-xxl);
-  grid-column: 1 / -1;
+/* ---------- Visualizador ampliado ---------------------------- */
+
+.wpview {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  background: rgb(5 5 6 / 0.94);
+  backdrop-filter: blur(6px);
+  animation: wpview-in var(--dur-fast) var(--ease-out);
 }
 
-.no-results h3 {
-  color: var(--eva-red);
-  margin-bottom: var(--spacing-md);
+@keyframes wpview-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
-.no-results p {
-  color: var(--eva-light-gray);
+.wpview__fechar {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  z-index: 1;
+  color: var(--text-primary);
 }
 
-.loading-container {
+.wpview__figura {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: var(--spacing-xxl);
+  gap: var(--space-3);
+  margin: 0;
+  max-width: min(100%, 1400px);
 }
 
-.loading-container p {
-  margin-top: var(--spacing-md);
-  color: var(--eva-light-gray);
+.wpview__figura img {
+  /* Cabe na tela inteira sem estourar, respeitando a proporção. */
+  max-width: 100%;
+  max-height: calc(100svh - 9rem);
+  width: auto;
+  object-fit: contain;
+  border: 1px solid var(--line-soft);
+}
+
+.wpview__figura figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+}
+
+@media (max-width: 560px) {
+  .wp__grade {
+    grid-template-columns: 1fr;
+  }
+
+  .wp__controles .btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wpcard:hover .smartimg__img {
+    transform: none;
+  }
 }

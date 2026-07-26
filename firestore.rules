@@ -1,0 +1,265 @@
+rules_version = '2';
+
+// ============================================================================
+// NERV — Regras de segurança do Firestore
+//
+// ESTE é o arquivo que protege os dados. Nenhuma verificação feita no React
+// vale nada do ponto de vista de segurança: qualquer pessoa pode abrir o
+// DevTools e chamar a API do Firestore diretamente, sem passar pela interface.
+//
+// Publicar:
+//     firebase deploy --only firestore:rules
+//
+// Testar antes de publicar (altamente recomendado):
+//     firebase emulators:start --only firestore
+//
+// Princípio geral: negar por padrão, liberar caso a caso.
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------- helpers
+
+    function autenticado() {
+      return request.auth != null;
+    }
+
+    function ehDono(uid) {
+      return autenticado() && request.auth.uid == uid;
+    }
+
+    // Papel de admin vive em /roles/{uid}, uma coleção que o cliente só lê.
+    // Antes `isAdmin` ficava dentro do próprio documento do usuário, que o
+    // usuário tinha permissão de editar — ou seja, qualquer um podia se
+    // promover a admin com uma linha no console.
+    function ehAdmin() {
+      return autenticado()
+        && exists(/databases/$(database)/documents/roles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.admin == true;
+    }
+
+    // Conjunto exato de campos alterados por esta escrita.
+    function alterou(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+    }
+
+    function textoValido(valor, min, max) {
+      return valor is string
+        && valor.size() >= min
+        && valor.size() <= max
+        && valor.trim().size() > 0;
+    }
+
+    // Impede que o cliente forje a data de criação para furar ordenação.
+    function carimboDoServidor(campo) {
+      return request.resource.data[campo] == request.time;
+    }
+
+    // ------------------------------------------------------------------ roles
+    // Somente leitura pelo cliente. Conceder admin é feito manualmente pelo
+    // console do Firebase ou por uma função com credencial de servidor.
+
+    match /roles/{uid} {
+      allow get: if ehDono(uid);
+      allow list, write: if false;
+    }
+
+    // ------------------------------------------------------------------ users
+
+    match /users/{uid} {
+      // Perfis são visíveis para membros logados (a comunidade mostra autores).
+      allow get, list: if autenticado();
+
+      allow create: if ehDono(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && textoValido(request.resource.data.username, 3, 32)
+        && request.resource.data.usernameLower == request.resource.data.username.lower()
+        && request.resource.data.bio == ''
+        && request.resource.data.location == ''
+        && request.resource.data.favoriteCharacter is string
+        && carimboDoServidor('createdAt')
+        // Lista fechada de campos: qualquer campo extra (isAdmin, postsCount
+        // inflado, o que for) faz a escrita inteira ser rejeitada.
+        && request.resource.data.keys().hasOnly([
+             'uid', 'username', 'usernameLower', 'email', 'favoriteCharacter',
+             'bio', 'location', 'createdAt', 'updatedAt'
+           ]);
+
+      // O usuário edita apenas o conteúdo do próprio perfil. Não pode mexer
+      // em uid, email nem em contadores.
+      allow update: if ehDono(uid)
+        && alterou(['username', 'usernameLower', 'bio', 'location', 'favoriteCharacter', 'updatedAt'])
+        && (!('username' in request.resource.data.diff(resource.data).affectedKeys())
+            || textoValido(request.resource.data.username, 3, 32))
+        && request.resource.data.bio.size() <= 500
+        && request.resource.data.location.size() <= 80
+        && carimboDoServidor('updatedAt');
+
+      allow delete: if false; // exclusão de conta passa por processo próprio
+    }
+
+    // --------------------------------------------------------------- theories
+    // "Teorias" são os posts da comunidade.
+
+    match /theories/{theoryId} {
+      allow get, list: if autenticado();
+
+      allow create: if autenticado()
+        && request.resource.data.authorId == request.auth.uid
+        && textoValido(request.resource.data.title, 5, 140)
+        && textoValido(request.resource.data.content, 100, 5000)
+        && request.resource.data.category is string
+        && request.resource.data.category in [
+             'characters', 'evas', 'plot', 'symbolism',
+             'endings', 'theories', 'analysis'
+           ]
+        // Contadores SEMPRE nascem zerados. Sem isto dá para publicar um
+        // post já com 10.000 curtidas.
+        && request.resource.data.likesCount == 0
+        && request.resource.data.commentsCount == 0
+        && request.resource.data.views == 0
+        && request.resource.data.likes == []
+        && carimboDoServidor('createdAt')
+        && request.resource.data.keys().hasOnly([
+             'title', 'content', 'excerpt', 'category', 'authorId', 'authorName',
+             'authorInitial', 'likes', 'likesCount', 'commentsCount', 'views',
+             'createdAt', 'updatedAt'
+           ]);
+
+      // Três formas legítimas de atualizar um post:
+
+      // 1. O autor edita o próprio texto.
+      function edicaoDoAutor() {
+        return resource.data.authorId == request.auth.uid
+          && alterou(['title', 'content', 'excerpt', 'category', 'updatedAt'])
+          && textoValido(request.resource.data.title, 5, 140)
+          && textoValido(request.resource.data.content, 100, 5000)
+          && carimboDoServidor('updatedAt');
+      }
+
+      // 2. Qualquer membro curte/descurte — e só pode mexer no PRÓPRIO uid
+      //    dentro do array, com o contador andando exatamente 1 na direção
+      //    correspondente. As regras enxergam o resultado de arrayUnion(),
+      //    arrayRemove() e increment(), então a validação abaixo funciona
+      //    com as transformações atômicas usadas no cliente.
+      function curtida() {
+        let antes = resource.data;
+        let depois = request.resource.data;
+        return alterou(['likes', 'likesCount'])
+          && (
+            (
+              !(request.auth.uid in antes.likes)
+              && depois.likes == antes.likes.concat([request.auth.uid])
+              && depois.likesCount == antes.likesCount + 1
+            ) || (
+              request.auth.uid in antes.likes
+              && depois.likes == antes.likes.removeAll([request.auth.uid])
+              && depois.likesCount == antes.likesCount - 1
+            )
+          );
+      }
+
+      // 3. Contador de visualizações: só sobe, e só de 1 em 1.
+      function visualizacao() {
+        return alterou(['views'])
+          && request.resource.data.views == resource.data.views + 1;
+      }
+
+      allow update: if autenticado()
+        && (edicaoDoAutor() || curtida() || visualizacao() || ehAdmin());
+
+      allow delete: if autenticado()
+        && (resource.data.authorId == request.auth.uid || ehAdmin());
+
+      // ------------------------------------------------------- comentários
+
+      match /comments/{commentId} {
+        allow get, list: if autenticado();
+
+        allow create: if autenticado()
+          && request.resource.data.authorId == request.auth.uid
+          && textoValido(request.resource.data.content, 2, 1500)
+          && carimboDoServidor('createdAt')
+          && request.resource.data.keys().hasOnly([
+               'content', 'authorId', 'authorName', 'authorInitial', 'createdAt'
+             ]);
+
+        allow update: if false; // comentário não é editável
+        allow delete: if autenticado()
+          && (resource.data.authorId == request.auth.uid || ehAdmin());
+      }
+
+      // Fonte de verdade das curtidas: um documento por usuário. Permite
+      // recontar `likesCount` do zero se ele dessincronizar, e torna
+      // impossível alguém curtir em nome de outra pessoa.
+      match /likes/{uid} {
+        allow get, list: if autenticado();
+        allow create, delete: if ehDono(uid);
+        allow update: if false;
+      }
+    }
+
+    // -------------------------------------------------------- contactMessages
+    // Caixa de entrada: o cliente só deposita. Não lê, não edita, não apaga.
+    // Sem isto, qualquer visitante lê todas as mensagens que o site recebeu.
+
+    match /contactMessages/{messageId} {
+      allow get, list: if ehAdmin();
+
+      allow create: if textoValido(request.resource.data.name, 2, 80)
+        && request.resource.data.email is string
+        && request.resource.data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && textoValido(request.resource.data.subject, 3, 140)
+        && textoValido(request.resource.data.message, 10, 2000)
+        && request.resource.data.category in
+             ['general', 'bug', 'suggestion', 'collaboration', 'other']
+        && request.resource.data.read == false
+        && carimboDoServidor('createdAt')
+        && request.resource.data.keys().hasOnly([
+             'name', 'email', 'subject', 'message', 'category', 'read', 'createdAt'
+           ]);
+
+      allow update, delete: if ehAdmin();
+    }
+
+    // ------------------------------------------------ conteúdo só de leitura
+    // Catálogos gerenciados pelo dono do site via console. O cliente lê,
+    // nunca escreve.
+
+    match /wallpapers/{id} {
+      allow get, list: if true;      // wallpapers são públicos
+      allow write: if ehAdmin();
+    }
+
+    match /characters/{id} {
+      allow get, list: if true;
+      allow write: if ehAdmin();
+    }
+
+    match /categories/{id} {
+      allow get, list: if true;
+      allow write: if ehAdmin();
+    }
+
+    // ---------------------------------------------------------- notifications
+    // Cada pessoa lê apenas as próprias. Criação vem do servidor.
+
+    match /notifications/{id} {
+      allow get, list: if autenticado() && resource.data.userId == request.auth.uid;
+      allow update: if autenticado()
+        && resource.data.userId == request.auth.uid
+        && alterou(['read', 'readAt']);
+      allow create, delete: if ehAdmin();
+    }
+
+    // ------------------------------------------------------------- fallback
+    // Qualquer caminho não listado acima é negado. Isso é o que impede que
+    // uma coleção nova criada por engano nasça aberta ao mundo.
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

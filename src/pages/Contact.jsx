@@ -1,230 +1,327 @@
-import React, { useState } from 'react';
-import { FaEnvelope, FaUser, FaPaperPlane, FaMapMarkerAlt, FaPhone } from 'react-icons/fa';
-import { addDoc, collection } from 'firebase/firestore';
+import { useState } from 'react';
+import {
+  FaPaperPlane,
+  FaLocationDot,
+  FaEnvelope,
+  FaClock,
+  FaCircleCheck,
+  FaTriangleExclamation,
+} from 'react-icons/fa6';
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { db } from '../services/firebase';
+import { useAuth } from '../contexts/AuthContext';
+import {
+  validarEmail,
+  validarTexto,
+  limparTexto,
+  LIMITES,
+  podeEnviar,
+} from '../lib/validation';
 import '../styles/contact.css';
 
-const Contact = () => {
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    subject: '',
-    message: '',
-    category: 'general'
+const CATEGORIAS = [
+  { valor: 'general', rotulo: 'Assunto geral' },
+  { valor: 'bug', rotulo: 'Reportar um problema' },
+  { valor: 'suggestion', rotulo: 'Sugestão' },
+  { valor: 'collaboration', rotulo: 'Colaboração' },
+  { valor: 'other', rotulo: 'Outro' },
+];
+
+const FAQ = [
+  {
+    pergunta: 'Posso contribuir com conteúdo?',
+    resposta: 'Sim. Wallpapers, análises e edits da comunidade são bem-vindos — use o formulário.',
+  },
+  {
+    pergunta: 'Como reportar um erro no site?',
+    resposta:
+      'Escolha a categoria "Reportar um problema" e descreva o que aconteceu, em qual página e em qual navegador.',
+  },
+  {
+    pergunta: 'O site tem fins comerciais?',
+    resposta:
+      'Não. É um projeto de fã, sem monetização. Evangelion pertence à Khara e à GAINAX.',
+  },
+];
+
+export default function Contact() {
+  const { user, profile } = useAuth();
+
+  const [form, setForm] = useState({
+    nome: profile?.username ?? user?.displayName ?? '',
+    email: user?.email ?? '',
+    assunto: '',
+    mensagem: '',
+    categoria: 'general',
   });
-  const [loading, setLoading] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [erros, setErros] = useState({});
+  const [status, setStatus] = useState({ tipo: null, texto: '' });
+  const [enviando, setEnviando] = useState(false);
 
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
+  function aoDigitar(evento) {
+    const { name, value } = evento.target;
+    setForm((atual) => ({ ...atual, [name]: value }));
+    if (erros[name]) setErros((atual) => ({ ...atual, [name]: null }));
+  }
+
+  async function enviar(evento) {
+    evento.preventDefault();
+    setStatus({ tipo: null, texto: '' });
+
+    const validacao = {};
+    const eNome = validarTexto(form.nome, { ...LIMITES.contatoNome, campo: 'O nome' });
+    const eEmail = validarEmail(form.email);
+    const eAssunto = validarTexto(form.assunto, { ...LIMITES.contatoAssunto, campo: 'O assunto' });
+    const eMensagem = validarTexto(form.mensagem, {
+      ...LIMITES.contatoMensagem,
+      campo: 'A mensagem',
     });
-  };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
+    if (eNome) validacao.nome = eNome;
+    if (eEmail) validacao.email = eEmail;
+    if (eAssunto) validacao.assunto = eAssunto;
+    if (eMensagem) validacao.mensagem = eMensagem;
 
-    try {
-      await addDoc(collection(db, 'contactMessages'), {
-        ...formData,
-        createdAt: new Date().toISOString(),
-        read: false
-      });
-
-      setSubmitted(true);
-      setFormData({
-        name: '',
-        email: '',
-        subject: '',
-        message: '',
-        category: 'general'
-      });
-    } catch (error) {
-      console.error('Erro ao enviar mensagem:', error);
-      alert('Erro ao enviar mensagem. Tente novamente.');
-    } finally {
-      setLoading(false);
+    if (Object.keys(validacao).length > 0) {
+      setErros(validacao);
+      return;
     }
-  };
 
-  const categories = [
-    { value: 'general', label: 'Assunto Geral' },
-    { value: 'bug', label: 'Reportar Problema' },
-    { value: 'suggestion', label: 'Sugestão' },
-    { value: 'collaboration', label: 'Colaboração' },
-    { value: 'other', label: 'Outro' }
-  ];
+    // 30 s entre envios. Não impede um script determinado — para isso é
+    // preciso App Check —, mas corta o abuso trivial e o duplo clique.
+    const limite = podeEnviar('contato', 30_000);
+    if (!limite.ok) {
+      setStatus({ tipo: 'erro', texto: limite.erro });
+      return;
+    }
+
+    setEnviando(true);
+    try {
+      // A forma do documento precisa bater EXATAMENTE com o que
+      // firestore.rules aceita — campo a mais faz a escrita ser rejeitada.
+      await addDoc(collection(db, 'contactMessages'), {
+        name: limparTexto(form.nome),
+        email: form.email.trim(),
+        subject: limparTexto(form.assunto),
+        message: limparTexto(form.mensagem),
+        category: form.categoria,
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+
+      setStatus({ tipo: 'ok', texto: 'Mensagem recebida. Retorno assim que possível.' });
+      setForm((atual) => ({ ...atual, assunto: '', mensagem: '', categoria: 'general' }));
+    } catch (error) {
+      console.error('[contato] falha ao enviar:', error);
+      setStatus({
+        tipo: 'erro',
+        texto: 'Não foi possível enviar. Verifique a conexão e tente de novo.',
+      });
+    } finally {
+      setEnviando(false);
+    }
+  }
 
   return (
-    <div className="contact-container">
-      <div className="contact-header">
-        <h1>Contato <span className="eva-red">NERV</span></h1>
-        <p className="section-subtitle">Entre em contato com o Comandante</p>
-      </div>
+    <div className="contato">
+      <header className="page-head">
+        <p className="term-label term-label--accent">Canal direto</p>
+        <h1 className="page-head__title">
+          Con<em>tato</em>
+        </h1>
+        <p className="page-head__sub">
+          Dúvida, sugestão ou erro encontrado — escreva. As mensagens vão
+          direto para a caixa de entrada do administrador.
+        </p>
+      </header>
 
-      <div className="contact-content">
-        <div className="contact-info eva-card">
-          <h3>Quartel-General NERV</h3>
-          <div className="info-item">
-            <FaMapMarkerAlt className="info-icon" />
-            <div>
-              <h4>Localização</h4>
-              <p>Tokyo-3, Geofront</p>
-            </div>
-          </div>
-          
-          <div className="info-item">
-            <FaEnvelope className="info-icon" />
-            <div>
-              <h4>Email</h4>
-              <p>comandante@nerv-community.com</p>
-            </div>
-          </div>
-          
-          <div className="info-item">
-            <FaPhone className="info-icon" />
-            <div>
-              <h4>Telefone</h4>
-              <p>+81 3-1234-5678</p>
-            </div>
+      <div className="contato__layout">
+        {/* ------------------------------------------ Formulário */}
+        <section className="panel panel--lg contato__form-box" aria-labelledby="titulo-form">
+          <h2 id="titulo-form" className="contato__subtitulo">
+            Enviar mensagem
+          </h2>
+
+          <div aria-live="polite">
+            {status.tipo === 'ok' && (
+              <p className="alert alert--success">
+                <FaCircleCheck aria-hidden="true" />
+                <span>{status.texto}</span>
+              </p>
+            )}
+            {status.tipo === 'erro' && (
+              <p className="alert alert--error">
+                <FaTriangleExclamation aria-hidden="true" />
+                <span>{status.texto}</span>
+              </p>
+            )}
           </div>
 
-          <div className="contact-hours">
-            <h4>Horário de Operação</h4>
-            <p>Segunda a Sexta: 09:00 - 18:00</p>
-            <p>Sábado: 10:00 - 16:00</p>
-            <p>Domingo: Fechado (Exceto para Emergências de Anjos)</p>
-          </div>
-        </div>
+          <form className="contato__form" onSubmit={enviar} noValidate>
+            <div className="contato__linha">
+              <div className="field">
+                <label className="field__label" htmlFor="nome">
+                  Seu nome
+                </label>
+                <input
+                  id="nome"
+                  name="nome"
+                  type="text"
+                  className="input"
+                  value={form.nome}
+                  onChange={aoDigitar}
+                  placeholder="Shinji Ikari"
+                  autoComplete="name"
+                  maxLength={LIMITES.contatoNome.max}
+                  aria-invalid={Boolean(erros.nome)}
+                  disabled={enviando}
+                />
+                {erros.nome && <span className="field__hint field__hint--erro">{erros.nome}</span>}
+              </div>
 
-        <div className="contact-form-container eva-card">
-          {submitted ? (
-            <div className="success-message">
-              <h3>✅ Mensagem Enviada!</h3>
-              <p>Sua mensagem foi recebida no quartel-general. Retornaremos em breve.</p>
-              <button 
-                className="eva-btn"
-                onClick={() => setSubmitted(false)}
+              <div className="field">
+                <label className="field__label" htmlFor="email-contato">
+                  Seu e-mail
+                </label>
+                <input
+                  id="email-contato"
+                  name="email"
+                  type="email"
+                  className="input"
+                  value={form.email}
+                  onChange={aoDigitar}
+                  placeholder="piloto@nerv.jp"
+                  autoComplete="email"
+                  aria-invalid={Boolean(erros.email)}
+                  disabled={enviando}
+                />
+                {erros.email && (
+                  <span className="field__hint field__hint--erro">{erros.email}</span>
+                )}
+              </div>
+            </div>
+
+            <div className="field">
+              <label className="field__label" htmlFor="categoria">
+                Categoria
+              </label>
+              <select
+                id="categoria"
+                name="categoria"
+                className="input"
+                value={form.categoria}
+                onChange={aoDigitar}
+                disabled={enviando}
               >
-                Enviar Nova Mensagem
-              </button>
+                {CATEGORIAS.map(({ valor, rotulo }) => (
+                  <option key={valor} value={valor}>
+                    {rotulo}
+                  </option>
+                ))}
+              </select>
             </div>
-          ) : (
-            <>
-              <h3>Enviar Mensagem</h3>
-              <form onSubmit={handleSubmit} className="contact-form">
-                <div className="form-row">
-                  <div className="form-group">
-                    <label htmlFor="name">
-                      <FaUser /> Seu Nome
-                    </label>
-                    <input
-                      type="text"
-                      id="name"
-                      name="name"
-                      value={formData.name}
-                      onChange={handleChange}
-                      placeholder="Shinji Ikari"
-                      required
-                    />
-                  </div>
-                  
-                  <div className="form-group">
-                    <label htmlFor="email">
-                      <FaEnvelope /> Seu Email
-                    </label>
-                    <input
-                      type="email"
-                      id="email"
-                      name="email"
-                      value={formData.email}
-                      onChange={handleChange}
-                      placeholder="shinji@nerv.jp"
-                      required
-                    />
-                  </div>
+
+            <div className="field">
+              <label className="field__label" htmlFor="assunto">
+                Assunto
+              </label>
+              <input
+                id="assunto"
+                name="assunto"
+                type="text"
+                className="input"
+                value={form.assunto}
+                onChange={aoDigitar}
+                placeholder="Sugestão de novos wallpapers"
+                maxLength={LIMITES.contatoAssunto.max}
+                aria-invalid={Boolean(erros.assunto)}
+                disabled={enviando}
+              />
+              {erros.assunto && (
+                <span className="field__hint field__hint--erro">{erros.assunto}</span>
+              )}
+            </div>
+
+            <div className="field">
+              <label className="field__label" htmlFor="mensagem">
+                Mensagem
+              </label>
+              <textarea
+                id="mensagem"
+                name="mensagem"
+                className="input"
+                rows={7}
+                value={form.mensagem}
+                onChange={aoDigitar}
+                placeholder="Escreva aqui…"
+                maxLength={LIMITES.contatoMensagem.max}
+                aria-invalid={Boolean(erros.mensagem)}
+                disabled={enviando}
+              />
+              <span className="field__counter">
+                {form.mensagem.length} / {LIMITES.contatoMensagem.max}
+              </span>
+              {erros.mensagem && (
+                <span className="field__hint field__hint--erro">{erros.mensagem}</span>
+              )}
+            </div>
+
+            <button type="submit" className="btn btn--primary btn--lg" disabled={enviando}>
+              <FaPaperPlane aria-hidden="true" />
+              {enviando ? 'Enviando…' : 'Enviar mensagem'}
+            </button>
+          </form>
+        </section>
+
+        {/* ------------------------------------------ Informações */}
+        <aside className="contato__lado">
+          <section className="panel hud-frame" aria-labelledby="titulo-hq">
+            <h2 id="titulo-hq" className="contato__subtitulo">
+              Quartel-general
+            </h2>
+
+            <ul className="contato__infos" role="list">
+              <li>
+                <FaLocationDot aria-hidden="true" />
+                <div>
+                  <span className="term-label">Localização</span>
+                  <p>Tokyo-3, Geofront</p>
                 </div>
-
-                <div className="form-group">
-                  <label htmlFor="category">Categoria</label>
-                  <select
-                    id="category"
-                    name="category"
-                    value={formData.category}
-                    onChange={handleChange}
-                    required
-                  >
-                    {categories.map(cat => (
-                      <option key={cat.value} value={cat.value}>
-                        {cat.label}
-                      </option>
-                    ))}
-                  </select>
+              </li>
+              <li>
+                <FaEnvelope aria-hidden="true" />
+                <div>
+                  <span className="term-label">Canal</span>
+                  <p>Formulário ao lado</p>
                 </div>
-
-                <div className="form-group">
-                  <label htmlFor="subject">Assunto</label>
-                  <input
-                    type="text"
-                    id="subject"
-                    name="subject"
-                    value={formData.subject}
-                    onChange={handleChange}
-                    placeholder="Ex: Sugestão para novos wallpapers"
-                    required
-                  />
+              </li>
+              <li>
+                <FaClock aria-hidden="true" />
+                <div>
+                  <span className="term-label">Resposta</span>
+                  <p>Normalmente em alguns dias</p>
                 </div>
+              </li>
+            </ul>
+          </section>
 
-                <div className="form-group">
-                  <label htmlFor="message">Mensagem</label>
-                  <textarea
-                    id="message"
-                    name="message"
-                    value={formData.message}
-                    onChange={handleChange}
-                    placeholder="Escreva sua mensagem aqui..."
-                    rows="6"
-                    required
-                  />
-                </div>
+          <section className="panel" aria-labelledby="titulo-faq">
+            <h2 id="titulo-faq" className="contato__subtitulo">
+              Perguntas frequentes
+            </h2>
 
-                <button 
-                  type="submit" 
-                  disabled={loading}
-                  className="submit-btn eva-btn"
-                >
-                  <FaPaperPlane />
-                  {loading ? 'ENVIANDO...' : 'ENVIAR MENSAGEM'}
-                </button>
-              </form>
-            </>
-          )}
-        </div>
-      </div>
-
-      <div className="faq-section">
-        <h3>Perguntas Frequentes</h3>
-        <div className="faq-grid">
-          <div className="faq-item eva-card">
-            <h4>Posso contribuir com conteúdo?</h4>
-            <p>Sim! Aceitamos wallpapers, análises e edits da comunidade.</p>
-          </div>
-          
-          <div className="faq-item eva-card">
-            <h4>Como me torno moderador?</h4>
-            <p>Entre em contato demonstrando conhecimento e paixão por Evangelion.</p>
-          </div>
-          
-          <div className="faq-item eva-card">
-            <h4>Posso sugerir novas funcionalidades?</h4>
-            <p>Claro! Use o formulário acima ou crie um tópico na comunidade.</p>
-          </div>
-        </div>
+            {/* <details> nativo: acordeão acessível sem uma linha de JS. */}
+            <div className="faq">
+              {FAQ.map(({ pergunta, resposta }) => (
+                <details key={pergunta} className="faq__item">
+                  <summary>{pergunta}</summary>
+                  <p>{resposta}</p>
+                </details>
+              ))}
+            </div>
+          </section>
+        </aside>
       </div>
     </div>
   );
-};
-
-export default Contact;
+}

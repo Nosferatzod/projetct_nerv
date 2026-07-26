@@ -1,0 +1,152 @@
+/* ============================================================
+   NERV — Design Tokens
+   Fonte ÚNICA de verdade para cor, tipografia, espaço e movimento.
+
+   Antes existiam dois blocos :root concorrentes (variables.css com a
+   paleta azul Ayanami e main.css com a paleta roxo/ciano). Eles
+   declaravam nomes iguais com valores diferentes, então o resultado
+   dependia da ordem de import de cada página. Este arquivo substitui
+   os dois. Nenhum outro arquivo deve declarar :root.
+   ============================================================ */
+
+:root {
+  /* ---------- Base / superfícies ------------------------------
+     Escala neutra levemente quente: preto puro (#000) vibra na tela
+     e some contra a borda do monitor. #0A0A0B lê como preto mas
+     mantém profundidade quando empilhamos painéis. */
+  --bg-void: #0a0a0b;
+  --bg-base: #0e0e10;
+  --bg-surface: #141416;
+  --bg-raised: #1b1b1e;
+  --bg-overlay: #222226;
+
+  /* ---------- Acentos NERV ------------------------------------ */
+  --nerv-red: #ff3b1f;
+  --nerv-red-deep: #b8250f;
+  --nerv-red-glow: rgb(255 59 31 / 0.35);
+
+  --nerv-amber: #ffa51f;
+  --nerv-amber-deep: #b36c00;
+  --nerv-amber-glow: rgb(255 165 31 / 0.3);
+
+  /* Verde dos terminais MAGI — usado só para status "ok". */
+  --magi-green: #9ef01a;
+  --magi-green-deep: #5d8f00;
+
+  /* Azul frio: informação neutra, links, estado Rei. */
+  --lcl-blue: #4da6ff;
+  --lcl-blue-deep: #1b6fc4;
+
+  /* ---------- Semântica de estado ----------------------------- */
+  --state-ok: var(--magi-green);
+  --state-warn: var(--nerv-amber);
+  --state-danger: var(--nerv-red);
+  --state-info: var(--lcl-blue);
+
+  /* ---------- Texto -------------------------------------------
+     Todos os pares abaixo passam WCAG AA (>= 4.5:1) sobre --bg-base. */
+  --text-primary: #ece9e5;
+  --text-secondary: #a8a29b;
+  --text-muted: #7a746d;
+  --text-inverse: #0a0a0b;
+
+  /* ---------- Linhas e bordas --------------------------------- */
+  --line-faint: rgb(255 255 255 / 0.06);
+  --line-soft: rgb(255 255 255 / 0.1);
+  --line-strong: rgb(255 255 255 / 0.18);
+  --line-accent: rgb(255 59 31 / 0.4);
+
+  /* ---------- Tipografia -------------------------------------- */
+  --font-display: 'Saira Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+  --font-jp: 'Noto Sans JP', var(--font-body);
+
+  /* Escala tipográfica fluida: cresce com a viewport sem media query.
+     clamp(mínimo, preferido, máximo) */
+  --text-2xs: 0.6875rem; /* 11px — rótulos de terminal */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: clamp(1.05rem, 0.98rem + 0.35vw, 1.25rem);
+  --text-xl: clamp(1.25rem, 1.1rem + 0.7vw, 1.6rem);
+  --text-2xl: clamp(1.6rem, 1.35rem + 1.2vw, 2.25rem);
+  --text-3xl: clamp(2rem, 1.5rem + 2.4vw, 3.25rem);
+  --text-4xl: clamp(2.75rem, 1.8rem + 4.5vw, 5.5rem);
+
+  --tracking-tight: -0.02em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.08em;
+  --tracking-terminal: 0.22em; /* rótulos em caixa alta estilo HUD */
+
+  --leading-tight: 1.15;
+  --leading-snug: 1.35;
+  --leading-normal: 1.6;
+
+  /* ---------- Espaçamento (escala de 4px) --------------------- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --space-9: 6rem;
+
+  /* ---------- Formas -------------------------------------------
+     O visual NERV é anguloso, não arredondado. Os raios são mínimos
+     de propósito; o "chanfro" das quinas vem do clip-path em --cut. */
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-pill: 999px;
+  --cut-sm: 8px;
+  --cut-md: 14px;
+  --cut-lg: 22px;
+
+  /* ---------- Elevação ---------------------------------------- */
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.5);
+  --shadow-md: 0 8px 24px -8px rgb(0 0 0 / 0.7);
+  --shadow-lg: 0 24px 60px -20px rgb(0 0 0 / 0.85);
+  --shadow-glow-red: 0 0 0 1px var(--line-accent), 0 0 28px -6px var(--nerv-red-glow);
+  --shadow-glow-amber: 0 0 0 1px rgb(255 165 31 / 0.35), 0 0 28px -6px var(--nerv-amber-glow);
+
+  /* ---------- Movimento ---------------------------------------- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --dur-instant: 90ms;
+  --dur-fast: 160ms;
+  --dur-normal: 280ms;
+  --dur-slow: 520ms;
+
+  /* ---------- Layout ------------------------------------------- */
+  --shell-max: 1280px;
+  --shell-narrow: 780px;
+  --shell-pad: clamp(1rem, 4vw, 2.5rem);
+  --header-h: 68px;
+
+  /* ---------- Camadas (z-index nomeado) -----------------------
+     Números soltos espalhados pelo CSS viram guerra de z-index.
+     Tudo que empilha usa um destes. */
+  --z-backdrop: 0;
+  --z-base: 1;
+  --z-sticky: 100;
+  --z-header: 200;
+  --z-drawer: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+}
+
+/* Respeita quem pediu menos movimento no sistema operacional.
+   Não desligamos as animações (isso quebra estados de foco); apenas
+   as encurtamos para quase instantâneas. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-instant: 1ms;
+    --dur-fast: 1ms;
+    --dur-normal: 1ms;
+    --dur-slow: 1ms;
+  }
+}

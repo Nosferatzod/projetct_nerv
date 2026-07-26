@@ -1,0 +1,46 @@
+.crash {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: var(--space-5);
+  background: var(--bg-void);
+}
+
+.crash__panel {
+  --cut: var(--cut-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 52ch;
+  border-color: var(--line-accent);
+}
+
+.crash__title {
+  font-size: var(--text-2xl);
+  text-transform: uppercase;
+  color: var(--nerv-red);
+}
+
+.crash__text {
+  color: var(--text-secondary);
+}
+
+.crash__stack {
+  padding: var(--space-3);
+  background: var(--bg-void);
+  border: 1px solid var(--line-soft);
+  color: var(--nerv-amber);
+  font-size: var(--text-xs);
+  /* Stack traces são largos; rolam dentro da caixa em vez de esticar
+     a página inteira na horizontal. */
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.crash__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}

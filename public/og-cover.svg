@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="NERV — Comunidade Evangelion">
+  <title>NERV — Comunidade Evangelion</title>
+
+  <defs>
+    <pattern id="hex" width="56" height="97" patternUnits="userSpaceOnUse">
+      <path d="M28 0 L56 16 L56 48 L28 64 L0 48 L0 16 Z M28 48 L56 64 L56 97 L28 113 L0 97 L0 64 Z"
+            fill="none" stroke="#ff3b1f" stroke-width="0.8"/>
+    </pattern>
+    <radialGradient id="core" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#ff3b1f" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#0a0a0b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="vig" cx="50%" cy="45%" r="75%">
+      <stop offset="50%" stop-color="#0a0a0b" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#0a0a0b" stop-opacity="0.95"/>
+    </radialGradient>
+    <pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="4" height="3" fill="transparent"/>
+      <rect y="3" width="4" height="1" fill="#000" opacity="0.35"/>
+    </pattern>
+  </defs>
+
+  <!-- Fundo -->
+  <rect width="1200" height="630" fill="#0a0a0b"/>
+  <rect width="1200" height="630" fill="url(#hex)" opacity="0.07"/>
+
+  <!-- Anéis do A.T. Field -->
+  <g fill="none" stroke="#ff3b1f">
+    <polygon points="600,150 745,228 745,382 600,460 455,382 455,228" stroke-width="1.4" opacity="0.16"/>
+    <polygon points="600,80 830,200 830,430 600,550 370,430 370,200" stroke-width="1" opacity="0.1"/>
+  </g>
+
+  <rect width="1200" height="630" fill="url(#core)"/>
+
+  <!-- Símbolo: meia-folha -->
+  <g transform="translate(150 210) scale(3.1)">
+    <path d="M32 2 C 32 16, 35.5 25, 47 30 C 40 31.5, 34.5 36, 33.5 43 C 42.5 43, 50 48.5, 55 59 C 42 57.5, 34 61, 32 64 Z"
+          fill="#ff3b1f"/>
+    <rect x="30.8" y="2" width="1.6" height="62" fill="#ffa51f"/>
+    <g fill="#ffa51f" opacity="0.4">
+      <rect x="19" y="16" width="8" height="1.3"/>
+      <rect x="13" y="31" width="14" height="1.3"/>
+      <rect x="19" y="46" width="8" height="1.3"/>
+    </g>
+    <path d="M20 67h24l-4 5H24z" fill="#b8250f"/>
+  </g>
+
+  <!-- Letreiro -->
+  <text x="400" y="330" font-family="'Saira Condensed','Arial Narrow',Arial,sans-serif"
+        font-size="168" font-weight="900" letter-spacing="26" fill="#ece9e5">NERV</text>
+
+  <text x="404" y="382" font-family="'Noto Sans JP','Yu Gothic',sans-serif"
+        font-size="26" letter-spacing="10" fill="#7a746d">エヴァンゲリオン</text>
+
+  <!-- Linha de status -->
+  <g transform="translate(404 432)">
+    <rect x="0" y="0" width="520" height="1" fill="#ff3b1f" opacity="0.4"/>
+    <circle cx="7" cy="22" r="4" fill="#9ef01a"/>
+    <text x="24" y="27" font-family="'IBM Plex Mono',monospace" font-size="17"
+          letter-spacing="4.5" fill="#a8a29b">TIMELINE · EPISODIOS · WALLPAPERS · EDITS</text>
+  </g>
+
+  <!-- Cruzetas de registro -->
+  <g stroke="#ffa51f" stroke-width="2" opacity="0.35">
+    <path d="M48 48h34M48 48v34" fill="none"/>
+    <path d="M1152 48h-34M1152 48v34" fill="none"/>
+    <path d="M48 582h34M48 582v-34" fill="none"/>
+    <path d="M1152 582h-34M1152 582v-34" fill="none"/>
+  </g>
+
+  <rect width="1200" height="630" fill="url(#vig)"/>
+  <rect width="1200" height="630" fill="url(#scan)"/>
+</svg>

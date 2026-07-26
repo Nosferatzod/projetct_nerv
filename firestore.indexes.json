@@ -1,0 +1,46 @@
+{
+  "comment": [
+    "Índices compostos exigidos pelas consultas do app. Sem eles o Firestore",
+    "retorna 'The query requires an index' com um link para criar na mão.",
+    "Publicar com:  firebase deploy --only firestore:indexes"
+  ],
+  "indexes": [
+    {
+      "comment": "Community: filtro por categoria + ordem cronológica.",
+      "collectionGroup": "theories",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "category", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "comment": "Community ordenado por popularidade dentro de uma categoria.",
+      "collectionGroup": "theories",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "category", "order": "ASCENDING" },
+        { "fieldPath": "likesCount", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "comment": "Perfil: posts de um autor em ordem cronológica.",
+      "collectionGroup": "theories",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "authorId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "comment": "Notificações não lidas do usuário.",
+      "collectionGroup": "notifications",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "userId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

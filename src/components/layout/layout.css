@@ -1,0 +1,320 @@
+/* ============================================================
+   Shell da aplicação: topbar, drawer mobile, rodapé
+   ============================================================ */
+
+.shell-app {
+  position: relative;
+  z-index: var(--z-base);
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+.shell-app__main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--shell-max);
+  margin-inline: auto;
+  padding: var(--space-7) var(--shell-pad) var(--space-8);
+}
+
+/* ---------- Topbar ------------------------------------------ */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  /* O blur precisa de uma cor de base semi-opaca, senão o conteúdo
+     rolando por baixo continua legível e polui o header. */
+  background: rgb(10 10 11 / 0.82);
+  backdrop-filter: blur(14px) saturate(1.2);
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.topbar__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  height: var(--header-h);
+}
+
+.topbar__brand {
+  flex-shrink: 0;
+  text-decoration: none;
+}
+
+.topbar__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline: auto;
+}
+
+.navlink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.5em 0.85em;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+
+.navlink svg {
+  font-size: 0.95em;
+  opacity: 0.7;
+}
+
+.navlink:hover {
+  color: var(--text-primary);
+  background: var(--line-faint);
+}
+
+/* Estado ativo marcado por cor + sublinhado — dois sinais, não só cor,
+   para quem não distingue vermelho de cinza. */
+.navlink--active {
+  color: var(--nerv-red);
+  border-bottom-color: var(--nerv-red);
+}
+
+.navlink--active svg {
+  opacity: 1;
+}
+
+/* ---------- Usuário ----------------------------------------- */
+
+.topbar__user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.userchip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-primary);
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.userchip:hover {
+  border-color: var(--line-soft);
+  color: var(--text-primary);
+}
+
+.userchip__name {
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar__burger {
+  display: none;
+}
+
+/* ---------- Faixa de status --------------------------------- */
+
+.topbar__strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 22px;
+  padding-inline: var(--shell-pad);
+  max-width: var(--shell-max);
+  margin-inline: auto;
+  border-top: 1px solid var(--line-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-terminal);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.topbar__strip-fill {
+  flex: 1;
+  height: 1px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--line-soft) 0 4px,
+    transparent 4px 8px
+  );
+}
+
+.topbar__strip-jp {
+  font-family: var(--font-jp);
+  letter-spacing: 0.2em;
+}
+
+/* ---------- Drawer mobile ----------------------------------- */
+
+.drawer {
+  position: fixed;
+  inset: var(--header-h) 0 auto 0;
+  z-index: var(--z-drawer);
+  background: var(--bg-base);
+  border-bottom: 1px solid var(--line-soft);
+  box-shadow: var(--shadow-lg);
+  transform-origin: top;
+  animation: drawer-in var(--dur-normal) var(--ease-out);
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.drawer__nav {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3);
+  max-height: calc(100svh - var(--header-h));
+  overflow-y: auto;
+}
+
+.drawer__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  text-transform: uppercase;
+  text-decoration: none;
+  border-left: 2px solid transparent;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.drawer__link:hover {
+  background: var(--line-faint);
+  color: var(--text-primary);
+}
+
+.drawer__link--active {
+  color: var(--nerv-red);
+  border-left-color: var(--nerv-red);
+  background: rgb(255 59 31 / 0.06);
+}
+
+.drawer__scrim {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-drawer) - 1);
+  background: rgb(0 0 0 / 0.6);
+  border: none;
+  cursor: default;
+}
+
+/* ---------- Rodapé ------------------------------------------ */
+
+.footer {
+  margin-top: var(--space-9);
+  border-top: 1px solid var(--line-faint);
+  background: rgb(10 10 11 / 0.6);
+}
+
+.footer__inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding-block: var(--space-6);
+}
+
+.footer__brand {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.footer__tagline {
+  max-width: 46ch;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+}
+
+.footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+
+.footer__links a {
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.footer__links a:hover {
+  color: var(--nerv-red);
+}
+
+.footer__legal {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line-faint);
+  max-width: 78ch;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---------- Responsivo -------------------------------------- */
+
+@media (max-width: 1024px) {
+  .topbar__nav {
+    display: none;
+  }
+
+  .topbar__burger {
+    display: inline-flex;
+  }
+
+  .topbar__inner {
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 560px) {
+  .userchip__name,
+  .topbar__strip-jp {
+    display: none;
+  }
+
+  .shell-app__main {
+    padding-top: var(--space-5);
+  }
+}

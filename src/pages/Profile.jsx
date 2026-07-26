@@ -1,292 +1,340 @@
-import React, { useState, useEffect } from 'react';
-import { FaUserEdit, FaHistory, FaHeart, FaComment, FaCog, FaSignOutAlt } from 'react-icons/fa';
-import { userService } from '../services/firestoreService';
-import { auth } from '../services/firebase';
-import { signOut } from 'firebase/auth';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  FaPenToSquare,
+  FaRightFromBracket,
+  FaCircleCheck,
+  FaTriangleExclamation,
+  FaHeart,
+  FaComment,
+} from 'react-icons/fa6';
+import { useAuth } from '../contexts/AuthContext';
+import { userService, theoryService } from '../services/firestoreService';
+import { validarTexto, validarUsername, LIMITES } from '../lib/validation';
 import '../styles/profile.css';
 
-const Profile = () => {
-  const [userData, setUserData] = useState(null);
-  const [editing, setEditing] = useState(false);
-  const [activeTab, setActiveTab] = useState('theories');
-  const [userTheories, setUserTheories] = useState([]);
-  const [userLikes, setUserLikes] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [formData, setFormData] = useState({
-    bio: '',
-    favoriteCharacter: '',
-    location: ''
-  });
+const UNIDADES = ['Shinji', 'Rei', 'Asuka', 'Misato', 'Kaworu', 'Gendo', 'Mari'];
 
-  const user = JSON.parse(localStorage.getItem('user')) || {};
+/** Monta o estado inicial do formulário a partir do perfil carregado. */
+function formularioDe(perfil) {
+  return {
+    username: perfil?.username ?? '',
+    bio: perfil?.bio ?? '',
+    location: perfil?.location ?? '',
+    favoriteCharacter: perfil?.favoriteCharacter ?? 'Shinji',
+  };
+}
+
+export default function Profile() {
+  const { user, profile, logout, patchProfile } = useAuth();
   const navigate = useNavigate();
 
+  const [editando, setEditando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [status, setStatus] = useState({ tipo: null, texto: '' });
+  const [erros, setErros] = useState({});
+  const [meusPosts, setMeusPosts] = useState([]);
+  const [carregandoPosts, setCarregandoPosts] = useState(true);
+
+  const [form, setForm] = useState(() => formularioDe(profile));
+
+  /**
+   * Entra ou sai do modo de edição.
+   *
+   * O formulário é preenchido AQUI, no momento de abrir — não num
+   * useEffect observando `profile`. Duas razões: o efeito disparava uma
+   * renderização em cascata sempre que o perfil chegava do servidor, e,
+   * pior, se o perfil fosse atualizado enquanto a pessoa digitava, o
+   * efeito sobrescrevia o que ela tinha acabado de escrever.
+   */
+  function alternarEdicao() {
+    setErros({});
+    setEditando((estavaEditando) => {
+      if (!estavaEditando) setForm(formularioDe(profile));
+      return !estavaEditando;
+    });
+  }
+
   useEffect(() => {
-    if (user.uid) {
-      fetchUserData();
-    }
-  }, [user.uid]);
+    if (!user?.uid) return;
+    let cancelado = false;
 
-  const fetchUserData = async () => {
-    try {
-      const data = await userService.getUser(user.uid);
-      if (data) {
-        setUserData(data);
-        setFormData({
-          bio: data.bio || '',
-          favoriteCharacter: data.favoriteCharacter || 'Shinji',
-          location: data.location || ''
-        });
+    (async () => {
+      try {
+        const posts = await theoryService.getDoAutor(user.uid, 12);
+        if (!cancelado) setMeusPosts(posts);
+      } catch {
+        /* a lista fica vazia; não vale bloquear o perfil por isso */
+      } finally {
+        if (!cancelado) setCarregandoPosts(false);
       }
-    } catch (error) {
-      console.error('Erro ao buscar dados do usuário:', error);
+    })();
+
+    return () => {
+      cancelado = true;
+    };
+  }, [user?.uid]);
+
+  const nome = profile?.username || user?.displayName || 'Piloto';
+  const inicial = nome.charAt(0).toUpperCase();
+
+  const desde = profile?.createdAt
+    ? profile.createdAt.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+    : '—';
+
+  async function salvar(evento) {
+    evento.preventDefault();
+    setStatus({ tipo: null, texto: '' });
+
+    const validacao = {};
+    const eNome = validarUsername(form.username);
+    const eBio = validarTexto(form.bio, { max: LIMITES.bio.max, campo: 'A bio' });
+    const eLocal = validarTexto(form.location, { max: LIMITES.local.max, campo: 'A localização' });
+
+    if (eNome) validacao.username = eNome;
+    if (eBio) validacao.bio = eBio;
+    if (eLocal) validacao.location = eLocal;
+
+    if (Object.keys(validacao).length > 0) {
+      setErros(validacao);
+      return;
+    }
+
+    setSalvando(true);
+    setErros({});
+
+    try {
+      const salvos = await userService.updateUser(user.uid, form);
+      // Atualiza o contexto direto, sem reler do servidor.
+      patchProfile(salvos);
+      setEditando(false);
+      setStatus({ tipo: 'ok', texto: 'Perfil atualizado.' });
+    } catch {
+      setStatus({ tipo: 'erro', texto: 'Não foi possível salvar. Tente de novo.' });
     } finally {
-      setLoading(false);
+      setSalvando(false);
     }
-  };
+  }
 
-  const handleSaveProfile = async () => {
-    try {
-      await userService.updateUser(user.uid, formData);
-      setUserData(prev => ({ ...prev, ...formData }));
-      setEditing(false);
-      alert('Perfil atualizado com sucesso!');
-    } catch (error) {
-      console.error('Erro ao atualizar perfil:', error);
-      alert('Erro ao atualizar perfil');
-    }
-  };
-
-  const handleLogout = async () => {
-    try {
-      await signOut(auth);
-      localStorage.removeItem('user');
-      navigate('/login');
-    } catch (error) {
-      console.error('Erro ao fazer logout:', error);
-    }
-  };
-
-  const getUserInitial = () => {
-    if (userData?.username) {
-      return userData.username.charAt(0).toUpperCase();
-    }
-    return user.displayName?.charAt(0).toUpperCase() || 'P';
-  };
-
-  if (loading) {
-    return (
-      <div className="loading-container">
-        <div className="ayanami-loader"></div>
-        <p>Carregando perfil...</p>
-      </div>
-    );
+  async function sair() {
+    await logout();
+    navigate('/login', { replace: true });
   }
 
   return (
-    <div className="profile-container">
-      <div className="profile-header ayanami-card">
-        <div className="profile-main-info">
-          <div className="profile-avatar-large">
-            {getUserInitial()}
-          </div>
-          
-          <div className="profile-details">
-            <div className="profile-name-section">
-              <h1>{userData?.username || user.displayName || 'Piloto'}</h1>
-              <button 
-                className="edit-profile-btn ayanami-btn-outline"
-                onClick={() => setEditing(!editing)}
-              >
-                <FaUserEdit /> {editing ? 'Cancelar' : 'Editar Perfil'}
-              </button>
-            </div>
-            
-            <div className="profile-stats">
-              <div className="stat-item">
-                <div className="stat-number">
-                  {userData?.joinDate ? new Date(userData.joinDate).getFullYear() : '2024'}
-                </div>
-                <div className="stat-label">Membro desde</div>
-              </div>
-            </div>
-          </div>
+    <div className="perfil">
+      {/* -------------------------------------------- Cabeçalho */}
+      <header className="perfil__topo panel panel--lg hud-frame">
+        <span className="avatar avatar--lg" aria-hidden="true">
+          {inicial}
+        </span>
+
+        <div className="perfil__ident">
+          <p className="term-label term-label--ok">
+            <span className="status-dot" />
+            Dossiê ativo
+          </p>
+          <h1 className="perfil__nome">{nome}</h1>
+          <p className="perfil__email">{user?.email}</p>
         </div>
+
+        <dl className="perfil__numeros">
+          <div>
+            <dt>Registros</dt>
+            <dd>{carregandoPosts ? '—' : meusPosts.length}</dd>
+          </div>
+          <div>
+            <dt>Unidade</dt>
+            <dd>{profile?.favoriteCharacter ?? '—'}</dd>
+          </div>
+          <div>
+            <dt>Membro desde</dt>
+            <dd>{desde}</dd>
+          </div>
+        </dl>
+      </header>
+
+      <div aria-live="polite">
+        {status.tipo === 'ok' && (
+          <p className="alert alert--success">
+            <FaCircleCheck aria-hidden="true" />
+            <span>{status.texto}</span>
+          </p>
+        )}
+        {status.tipo === 'erro' && (
+          <p className="alert alert--error">
+            <FaTriangleExclamation aria-hidden="true" />
+            <span>{status.texto}</span>
+          </p>
+        )}
       </div>
 
-      <div className="profile-content">
-        <div className="profile-sidebar ayanami-card">
-          {editing ? (
-            <div className="edit-profile-section">
-              <h3>Editar Perfil</h3>
-              <div className="edit-form">
-                <div className="form-group">
-                  <label>Biografia</label>
-                  <textarea
-                    value={formData.bio}
-                    onChange={(e) => setFormData({...formData, bio: e.target.value})}
-                    placeholder="Conte um pouco sobre você..."
-                    rows="4"
-                    maxLength="500"
-                  />
-                  <div className="char-count">{formData.bio.length}/500</div>
-                </div>
-                
-                <div className="form-group">
-                  <label>Personagem Favorito</label>
-                  <select
-                    value={formData.favoriteCharacter}
-                    onChange={(e) => setFormData({...formData, favoriteCharacter: e.target.value})}
-                  >
-                    <option value="Shinji">Shinji Ikari</option>
-                    <option value="Rei">Rei Ayanami</option>
-                    <option value="Asuka">Asuka Langley</option>
-                    <option value="Misato">Misato Katsuragi</option>
-                    <option value="Kaworu">Kaworu Nagisa</option>
-                    <option value="Gendo">Gendo Ikari</option>
-                    <option value="Mari">Mari Illustrious</option>
-                  </select>
-                </div>
-                
-                <div className="form-group">
-                  <label>Localização</label>
-                  <input
-                    type="text"
-                    value={formData.location}
-                    onChange={(e) => setFormData({...formData, location: e.target.value})}
-                    placeholder="Ex: Tokyo-3"
-                  />
-                </div>
-                
-                <div className="form-actions">
-                  <button className="ayanami-btn" onClick={handleSaveProfile}>
-                    Salvar Alterações
-                  </button>
-                  <button 
-                    className="ayanami-btn-outline"
-                    onClick={() => setEditing(false)}
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="profile-info-section">
-                <h3>Sobre</h3>
-                {userData?.bio ? (
-                  <p className="profile-bio">{userData.bio}</p>
-                ) : (
-                  <p className="empty-bio">Nenhuma biografia ainda.</p>
-                )}
-                
-                <div className="info-grid">
-                  <div className="info-item">
-                    <span className="info-label">EVA Favorito:</span>
-                    <span className="info-value">{userData?.favoriteCharacter || 'Shinji'}</span>
-                  </div>
-                  
-                  {userData?.location && (
-                    <div className="info-item">
-                      <span className="info-label">Localização:</span>
-                      <span className="info-value">{userData.location}</span>
-                    </div>
-                  )}
-                  
-                  <div className="info-item">
-                    <span className="info-label">Membro desde:</span>
-                    <span className="info-value">
-                      {userData?.joinDate ? new Date(userData.joinDate).toLocaleDateString('pt-BR') : 'Recém-chegado'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              
-              <div className="profile-actions">
-                <button 
-                  className="logout-btn ayanami-btn-outline"
-                  onClick={handleLogout}
-                >
-                  <FaSignOutAlt /> Sair da Conta
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+      <div className="perfil__layout">
+        {/* ------------------------------------------- Dados */}
+        <section className="panel perfil__dados" aria-labelledby="titulo-dados">
+          <div className="perfil__dados-head">
+            <h2 id="titulo-dados" className="perfil__subtitulo">
+              Dados do piloto
+            </h2>
 
-        <div className="profile-main-content">
-          <div className="profile-tabs">
-            <button 
-              className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
-              onClick={() => setActiveTab('settings')}
+            <button
+              type="button"
+              className="btn btn--outline btn--sm"
+              onClick={alternarEdicao}
             >
-              <FaCog /> Configurações
+              <FaPenToSquare aria-hidden="true" />
+              {editando ? 'Cancelar' : 'Editar'}
             </button>
           </div>
 
-          <div className="tab-content">
-            {activeTab === 'settings' && (
-              <div className="settings-tab ayanami-card">
-                <h3>Configurações da Conta</h3>
-                
-                <div className="settings-section">
-                  <h4>Privacidade</h4>
-                  <div className="setting-item">
-                    <label>
-                      <input type="checkbox" defaultChecked />
-                      <span>Perfil público</span>
-                    </label>
-                    <p className="setting-description">
-                      Outros usuários podem ver seu perfil
-                    </p>
-                  </div>
-                  
-                  <div className="setting-item">
-                    <label>
-                      <input type="checkbox" />
-                      <span>Mostrar email</span>
-                    </label>
-                    <p className="setting-description">
-                      Outros usuários podem ver seu email
-                    </p>
-                  </div>
-                </div>
-                
-                <div className="settings-section">
-                  <h4>Notificações</h4>
-                  <div className="setting-item">
-                    <label>
-                      <input type="checkbox" defaultChecked />
-                      <span>Novos comentários</span>
-                    </label>
-                  </div>
-                  
-                  <div className="setting-item">
-                    <label>
-                      <input type="checkbox" defaultChecked />
-                      <span>Curtidas</span>
-                    </label>
-                  </div>
-                </div>
-                
-                <div className="danger-zone">
-                  <h4>Zona de Perigo</h4>
-                  <button className="danger-btn">
-                    Excluir Conta Permanentemente
-                  </button>
-                  <p className="danger-warning">
-                    Esta ação não pode ser desfeita. Todos os seus dados serão perdidos.
-                  </p>
-                </div>
+          {editando ? (
+            <form className="perfil__form" onSubmit={salvar} noValidate>
+              <div className="field">
+                <label className="field__label" htmlFor="p-username">
+                  Nome de piloto
+                </label>
+                <input
+                  id="p-username"
+                  className="input"
+                  type="text"
+                  value={form.username}
+                  onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
+                  maxLength={LIMITES.username.max}
+                  aria-invalid={Boolean(erros.username)}
+                  disabled={salvando}
+                />
+                {erros.username && (
+                  <span className="field__hint field__hint--erro">{erros.username}</span>
+                )}
               </div>
-            )}
+
+              <div className="field">
+                <label className="field__label" htmlFor="p-bio">
+                  Biografia
+                </label>
+                <textarea
+                  id="p-bio"
+                  className="input"
+                  rows={4}
+                  value={form.bio}
+                  onChange={(e) => setForm((f) => ({ ...f, bio: e.target.value }))}
+                  maxLength={LIMITES.bio.max}
+                  placeholder="Conte alguma coisa sobre você…"
+                  disabled={salvando}
+                />
+                <span className="field__counter">
+                  {form.bio.length} / {LIMITES.bio.max}
+                </span>
+              </div>
+
+              <div className="field">
+                <label className="field__label" htmlFor="p-unidade">
+                  Unidade favorita
+                </label>
+                <select
+                  id="p-unidade"
+                  className="input"
+                  value={form.favoriteCharacter}
+                  onChange={(e) => setForm((f) => ({ ...f, favoriteCharacter: e.target.value }))}
+                  disabled={salvando}
+                >
+                  {UNIDADES.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field">
+                <label className="field__label" htmlFor="p-local">
+                  Localização
+                </label>
+                <input
+                  id="p-local"
+                  className="input"
+                  type="text"
+                  value={form.location}
+                  onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
+                  maxLength={LIMITES.local.max}
+                  placeholder="Tokyo-3"
+                  disabled={salvando}
+                />
+              </div>
+
+              <button type="submit" className="btn btn--primary" disabled={salvando}>
+                {salvando ? 'Salvando…' : 'Salvar alterações'}
+              </button>
+            </form>
+          ) : (
+            <>
+              <p className="perfil__bio">
+                {profile?.bio || <span className="perfil__vazio">Nenhuma biografia ainda.</span>}
+              </p>
+
+              <dl className="perfil__lista">
+                <div>
+                  <dt>Unidade favorita</dt>
+                  <dd>{profile?.favoriteCharacter ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt>Localização</dt>
+                  <dd>{profile?.location || '—'}</dd>
+                </div>
+                <div>
+                  <dt>E-mail</dt>
+                  <dd>{user?.email}</dd>
+                </div>
+              </dl>
+            </>
+          )}
+
+          <div className="perfil__sair">
+            <button type="button" className="btn btn--danger" onClick={sair}>
+              <FaRightFromBracket aria-hidden="true" /> Sair da conta
+            </button>
           </div>
-        </div>
+        </section>
+
+        {/* ---------------------------------------- Meus posts */}
+        <section className="perfil__posts" aria-labelledby="titulo-posts">
+          <h2 id="titulo-posts" className="perfil__subtitulo term-rule">
+            Meus registros
+          </h2>
+
+          {carregandoPosts ? (
+            <div className="loading-state">
+              <div className="loader" />
+              <p>Buscando registros</p>
+            </div>
+          ) : meusPosts.length === 0 ? (
+            <div className="empty-state panel">
+              <h3>Nenhum registro publicado</h3>
+              <p>Suas publicações na comunidade aparecem aqui.</p>
+            </div>
+          ) : (
+            <ul className="perfil__grade" role="list">
+              {meusPosts.map((post) => (
+                <li key={post.id} className="panel panel--sm perfil__post">
+                  <h3>{post.title}</h3>
+                  <p>{post.excerpt || post.content?.slice(0, 140)}</p>
+                  <footer>
+                    <span>
+                      <FaHeart aria-hidden="true" /> {post.likesCount ?? 0}
+                    </span>
+                    <span>
+                      <FaComment aria-hidden="true" /> {post.commentsCount ?? 0}
+                    </span>
+                    <time dateTime={post.createdAt?.toISOString()}>
+                      {post.createdAt?.toLocaleDateString('pt-BR') ?? '—'}
+                    </time>
+                  </footer>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </div>
   );
-};
-
-export default Profile;
+}

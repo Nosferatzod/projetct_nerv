@@ -1,204 +1,278 @@
-import React, { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
-import { auth, db } from '../services/firebase';
-import VideoBackground from '../components/VideoBackground';
-import '../styles/main.css';
+import { FaEye, FaEyeSlash, FaTriangleExclamation } from 'react-icons/fa6';
+import { useAuth } from '../contexts/AuthContext';
+import NervLogo from '../components/brand/NervLogo';
+import NervBackdrop from '../components/brand/NervBackdrop';
+import {
+  validarEmail,
+  validarSenha,
+  validarUsername,
+  forcaSenha,
+  podeEnviar,
+} from '../lib/validation';
+import '../styles/auth.css';
 
-const Register = () => {
-  const [formData, setFormData] = useState({
+const UNIDADES = [
+  { valor: 'Shinji', rotulo: 'Shinji Ikari — EVA-01' },
+  { valor: 'Rei', rotulo: 'Rei Ayanami — EVA-00' },
+  { valor: 'Asuka', rotulo: 'Asuka Langley — EVA-02' },
+  { valor: 'Misato', rotulo: 'Misato Katsuragi — Operações' },
+  { valor: 'Kaworu', rotulo: 'Kaworu Nagisa — Tabris' },
+  { valor: 'Mari', rotulo: 'Mari Illustrious — EVA-08' },
+];
+
+const ROTULOS_FORCA = ['Muito fraca', 'Fraca', 'Razoável', 'Boa', 'Forte'];
+
+export default function Register() {
+  const [form, setForm] = useState({
     username: '',
     email: '',
-    password: '',
-    confirmPassword: '',
-    favoriteCharacter: 'Shinji'
+    senha: '',
+    confirmacao: '',
+    unidade: 'Shinji',
   });
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [erros, setErros] = useState({});
+  const [erroGeral, setErroGeral] = useState('');
+  const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+
+  const { register } = useAuth();
   const navigate = useNavigate();
 
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
-  };
+  const forca = useMemo(() => forcaSenha(form.senha), [form.senha]);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    
-    if (formData.password !== formData.confirmPassword) {
-      return setError('As senhas não coincidem');
-    }
-    
-    if (formData.password.length < 6) {
-      return setError('A senha deve ter pelo menos 6 caracteres');
-    }
-    
-    setLoading(true);
+  function aoDigitar(evento) {
+    const { name, value } = evento.target;
+    setForm((atual) => ({ ...atual, [name]: value }));
+    if (erros[name]) setErros((atual) => ({ ...atual, [name]: null }));
+    if (erroGeral) setErroGeral('');
+  }
 
+  async function aoEnviar(evento) {
+    evento.preventDefault();
+    setErroGeral('');
+
+    const validacao = {};
+    const eUser = validarUsername(form.username);
+    const eEmail = validarEmail(form.email);
+    const eSenha = validarSenha(form.senha);
+
+    if (eUser) validacao.username = eUser;
+    if (eEmail) validacao.email = eEmail;
+    if (eSenha) validacao.senha = eSenha;
+    if (form.senha !== form.confirmacao) {
+      validacao.confirmacao = 'As senhas não são iguais.';
+    }
+
+    if (Object.keys(validacao).length > 0) {
+      setErros(validacao);
+      return;
+    }
+
+    const limite = podeEnviar('register', 3000);
+    if (!limite.ok) {
+      setErroGeral(limite.erro);
+      return;
+    }
+
+    setEnviando(true);
     try {
-      // Criar usuário
-      const userCredential = await createUserWithEmailAndPassword(
-        auth, 
-        formData.email, 
-        formData.password
-      );
-      
-      const user = userCredential.user;
-      
-      // Atualizar perfil
-      await updateProfile(user, {
-        displayName: formData.username,
-        photoURL: `https://ui-avatars.com/api/?name=${encodeURIComponent(formData.username)}&background=4a148c&color=fff`
+      await register({
+        username: form.username,
+        email: form.email,
+        password: form.senha,
+        favoriteCharacter: form.unidade,
       });
-      
-      // Criar documento no Firestore
-      await setDoc(doc(db, 'users', user.uid), {
-        uid: user.uid,
-        username: formData.username,
-        email: user.email,
-        favoriteCharacter: formData.favoriteCharacter,
-        bio: '',
-        joinDate: new Date().toISOString(),
-        postsCount: 0,
-        likesCount: 0,
-        followers: 0,
-        following: 0,
-        isAdmin: false
-      });
-      
-      // Salvar no localStorage
-      localStorage.setItem('user', JSON.stringify({
-        uid: user.uid,
-        email: user.email,
-        displayName: formData.username,
-        photoURL: `https://ui-avatars.com/api/?name=${encodeURIComponent(formData.username)}&background=4a148c&color=fff`
-      }));
-      
-      navigate('/');
+      navigate('/', { replace: true });
     } catch (error) {
-      console.error('Register error:', error);
-      if (error.code === 'auth/email-already-in-use') {
-        setError('Este email já está em uso');
-      } else {
-        setError('Erro ao criar conta');
-      }
+      setErroGeral(error.message);
     } finally {
-      setLoading(false);
+      setEnviando(false);
     }
-  };
+  }
 
   return (
-    <div className="auth-container">
-      <VideoBackground type="login" />
-      
-      <div className="auth-card">
-        <div className="auth-header">
-          <h1>Register</h1>
-        </div>
-        
-        <form onSubmit={handleSubmit}>
-          {error && (
-            <div className="error-message" style={{
-              background: 'rgba(255, 23, 68, 0.2)',
-              border: '1px solid #ff1744',
-              color: '#ff6b6b',
-              padding: '12px',
-              borderRadius: '8px',
-              marginBottom: '20px',
-              fontSize: '14px'
-            }}>
-              {error}
-            </div>
+    <div className="auth">
+      <NervBackdrop intensity="bold" />
+
+      <main className="auth__panel panel panel--lg hud-frame scanlines">
+        <header className="auth__head">
+          <NervLogo size={40} />
+          <p className="term-label term-label--accent">
+            <span className="status-dot" style={{ '--dot': 'var(--nerv-amber)' }} />
+            Registro de piloto
+          </p>
+        </header>
+
+        <h1 className="auth__title">Novo registro</h1>
+        <p className="auth__sub">Preencha os dados para abrir seu dossiê.</p>
+
+        <div aria-live="polite">
+          {erroGeral && (
+            <p className="alert alert--error">
+              <FaTriangleExclamation aria-hidden="true" />
+              <span>{erroGeral}</span>
+            </p>
           )}
-          
-          <div className="form-group">
-            <label className="form-label">NOME DE PILOTO</label>
+        </div>
+
+        <form className="auth__form" onSubmit={aoEnviar} noValidate>
+          <div className="field">
+            <label className="field__label" htmlFor="username">
+              Nome de piloto
+            </label>
             <input
-              type="text"
+              id="username"
               name="username"
-              value={formData.username}
-              onChange={handleChange}
-              className="form-input"
+              type="text"
+              className="input"
+              value={form.username}
+              onChange={aoDigitar}
               placeholder="Shinji Ikari"
+              autoComplete="nickname"
+              maxLength={32}
+              aria-invalid={Boolean(erros.username)}
+              aria-describedby={erros.username ? 'erro-username' : undefined}
+              disabled={enviando}
               required
-              disabled={loading}
             />
+            {erros.username && (
+              <span id="erro-username" className="field__hint field__hint--erro">
+                {erros.username}
+              </span>
+            )}
           </div>
-          
-          <div className="form-group">
-            <label className="form-label">EMAIL</label>
+
+          <div className="field">
+            <label className="field__label" htmlFor="email">
+              E-mail
+            </label>
             <input
-              type="email"
+              id="email"
               name="email"
-              value={formData.email}
-              onChange={handleChange}
-              className="form-input"
+              type="email"
+              className="input"
+              value={form.email}
+              onChange={aoDigitar}
               placeholder="piloto@nerv.jp"
+              autoComplete="email"
+              aria-invalid={Boolean(erros.email)}
+              aria-describedby={erros.email ? 'erro-email' : undefined}
+              disabled={enviando}
               required
-              disabled={loading}
             />
+            {erros.email && (
+              <span id="erro-email" className="field__hint field__hint--erro">
+                {erros.email}
+              </span>
+            )}
           </div>
-          
-          <div className="form-group">
-            <label className="form-label">EVA</label>
+
+          <div className="field">
+            <label className="field__label" htmlFor="unidade">
+              Unidade designada
+            </label>
             <select
-              name="favoriteCharacter"
-              value={formData.favoriteCharacter}
-              onChange={handleChange}
-              className="form-input"
-              disabled={loading}
+              id="unidade"
+              name="unidade"
+              className="input"
+              value={form.unidade}
+              onChange={aoDigitar}
+              disabled={enviando}
             >
-              <option value="Shinji">Shinji Ikari - EVA-01</option>
-              <option value="Rei">Rei Ayanami - EVA-00</option>
-              <option value="Asuka">Asuka Langley - EVA-02</option>
+              {UNIDADES.map(({ valor, rotulo }) => (
+                <option key={valor} value={valor}>
+                  {rotulo}
+                </option>
+              ))}
             </select>
           </div>
-          
-          <div className="form-group">
-            <label className="form-label">password</label>
-            <input
-              type="password"
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              className="form-input"
-              placeholder="●●●●●●●●"
-              required
-              disabled={loading}
-            />
+
+          <div className="field">
+            <label className="field__label" htmlFor="senha">
+              Senha
+            </label>
+            <div className="auth__senha">
+              <input
+                id="senha"
+                name="senha"
+                type={mostrarSenha ? 'text' : 'password'}
+                className="input"
+                value={form.senha}
+                onChange={aoDigitar}
+                placeholder="mínimo 8 caracteres"
+                autoComplete="new-password"
+                aria-invalid={Boolean(erros.senha)}
+                aria-describedby="forca-senha erro-senha"
+                disabled={enviando}
+                required
+              />
+              <button
+                type="button"
+                className="auth__olho"
+                onClick={() => setMostrarSenha((v) => !v)}
+                aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+              >
+                {mostrarSenha ? <FaEyeSlash aria-hidden="true" /> : <FaEye aria-hidden="true" />}
+              </button>
+            </div>
+
+            {/* Medidor de força: comunica por barra E por texto, nunca só
+                pela cor da barra. */}
+            {form.senha && (
+              <div className="auth__forca" id="forca-senha">
+                <div className="auth__forca-barras" aria-hidden="true">
+                  {[0, 1, 2, 3].map((i) => (
+                    <span key={i} className={i < forca ? 'is-on' : ''} data-nivel={forca} />
+                  ))}
+                </div>
+                <span className="field__hint">Força: {ROTULOS_FORCA[forca]}</span>
+              </div>
+            )}
+
+            {erros.senha && (
+              <span id="erro-senha" className="field__hint field__hint--erro">
+                {erros.senha}
+              </span>
+            )}
           </div>
-          
-          <div className="form-group">
-            <label className="form-label">CONFIRM password</label>
+
+          <div className="field">
+            <label className="field__label" htmlFor="confirmacao">
+              Confirmar senha
+            </label>
             <input
-              type="password"
-              name="confirmPassword"
-              value={formData.confirmPassword}
-              onChange={handleChange}
-              className="form-input"
-              placeholder="●●●●●●●●"
+              id="confirmacao"
+              name="confirmacao"
+              type={mostrarSenha ? 'text' : 'password'}
+              className="input"
+              value={form.confirmacao}
+              onChange={aoDigitar}
+              placeholder="repita a senha"
+              autoComplete="new-password"
+              aria-invalid={Boolean(erros.confirmacao)}
+              aria-describedby={erros.confirmacao ? 'erro-confirmacao' : undefined}
+              disabled={enviando}
               required
-              disabled={loading}
             />
+            {erros.confirmacao && (
+              <span id="erro-confirmacao" className="field__hint field__hint--erro">
+                {erros.confirmacao}
+              </span>
+            )}
           </div>
-          
-          <button type="submit" className="btn" disabled={loading}>
-            {loading ? 'CRIANDO...' : 'CADASTRAR'}
+
+          <button type="submit" className="btn btn--primary btn--block btn--lg" disabled={enviando}>
+            {enviando ? 'Registrando…' : 'Criar conta'}
           </button>
         </form>
-        
-        <div className="auth-footer">
-          <p>
-            Já possui conta? <Link to="/login" className="auth-link">Login</Link>
-          </p>
-        </div>
-      </div>
+
+        <footer className="auth__foot">
+          <span>Já possui registro?</span>
+          <Link to="/login">Entrar</Link>
+        </footer>
+      </main>
     </div>
   );
-};
-
-export default Register;
+}

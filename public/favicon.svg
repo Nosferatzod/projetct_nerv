@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="NERV">
+  <title>NERV</title>
+
+  <!-- Placa chanfrada: as quinas cortadas repetem o clip-path dos painéis da UI. -->
+  <path d="M10 2h44a8 8 0 0 1 8 8v44a8 8 0 0 1-8 8H10a8 8 0 0 1-8-8V10a8 8 0 0 1 8-8z"
+        fill="#0a0a0b"/>
+  <path d="M12 4h40l10 10v36l-10 10H12L2 50V14z" fill="#0e0e10"/>
+
+  <!--
+    Meia-folha. O corte vertical no eixo central é intencional: é o que
+    dá leitura da marca mesmo em 16px, onde qualquer detalhe interno some.
+  -->
+  <g fill="#ff3b1f">
+    <path d="M32 8
+             C 32 20, 35 27, 45 31
+             C 39 32, 34 36, 33 42
+             C 41 42, 48 47, 52 56
+             C 41 55, 34 58, 32 56
+             Z"/>
+  </g>
+
+  <!-- Nervura central: separa a folha do fundo e marca o eixo de simetria. -->
+  <rect x="31" y="8" width="1.6" height="48" fill="#ffa51f" opacity="0.9"/>
+
+  <!-- Régua de escala do lado vazio — o "instrumento" do tema. -->
+  <g fill="#ffa51f" opacity="0.35">
+    <rect x="18" y="18" width="8" height="1.4"/>
+    <rect x="14" y="30" width="12" height="1.4"/>
+    <rect x="18" y="42" width="8" height="1.4"/>
+  </g>
+</svg>

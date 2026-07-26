@@ -1,0 +1,50 @@
+.videobg {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-backdrop);
+  overflow: hidden;
+  background: var(--bg-void);
+  pointer-events: none;
+}
+
+.videobg__poster,
+.videobg__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.28) saturate(0.75) contrast(1.1);
+}
+
+/* O vídeo entra por cima do poster com um fade curto, para a troca não
+   ser um corte seco quando o primeiro frame fica pronto. */
+.videobg__video {
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+
+.videobg__video.is-ready {
+  opacity: 1;
+}
+
+.videobg__overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 40%, transparent 20%, rgb(10 10 11 / 0.75) 85%),
+    linear-gradient(180deg, rgb(10 10 11 / 0.55), rgb(10 10 11 / 0.9));
+}
+
+/* Scanlines para casar com o resto do tema. */
+.videobg__overlay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 3px,
+    rgb(0 0 0 / 0.28) 3px 4px
+  );
+  opacity: 0.5;
+}

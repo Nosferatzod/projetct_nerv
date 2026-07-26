@@ -1,834 +1,423 @@
-import { 
-  collection, 
-  doc, 
-  getDoc, 
-  getDocs, 
-  addDoc, 
-  updateDoc, 
-  deleteDoc, 
-  query, 
-  where, 
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  getCountFromServer,
+  setDoc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  where,
   orderBy,
-  serverTimestamp,
+  limit,
+  startAfter,
+  increment,
   arrayUnion,
   arrayRemove,
-  count
+  serverTimestamp,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { limparTexto, LIMITES } from '../lib/validation';
 
-// Serviço de Usuários
-export const userService = {
-  // Buscar usuário por ID
-  getUser: async (userId) => {
-    try {
-      const userDoc = await getDoc(doc(db, 'users', userId));
-      if (userDoc.exists()) {
-        return { id: userDoc.id, ...userDoc.data() };
-      }
-      return null;
-    } catch (error) {
-      console.error('Erro ao buscar usuário:', error);
-      throw error;
-    }
-  },
+/**
+ * Acesso ao Firestore.
+ *
+ * Correções em relação à versão anterior:
+ *
+ *  1. BUG: as funções recebiam um parâmetro chamado `limit`, que sombreava
+ *     a função `limit` importada do SDK. Chamar `getAllTheories('all', 10)`
+ *     executava `limit(10)` sobre o número 10 e lançava
+ *     "limit is not a function". Na prática nenhuma consulta com limite
+ *     funcionava. O parâmetro agora se chama `max`.
+ *
+ *  2. Contadores usavam read-then-write (`likesCount: valor + 1`). Duas
+ *     pessoas curtindo ao mesmo tempo faziam uma sobrescrever a outra e a
+ *     contagem ficava errada para sempre. Agora usam `increment()`, que é
+ *     resolvido atomicamente pelo servidor.
+ *
+ *  3. As estatísticas liam a coleção `theories` INTEIRA cinco vezes por
+ *     visita à Home (uma por métrica). Com 500 posts isso são 2500
+ *     leituras cobradas a cada carregamento. Agora usa
+ *     `getCountFromServer()`, que custa 1 leitura por agregação.
+ */
 
-  // Atualizar perfil do usuário
-  updateUser: async (userId, userData) => {
-    try {
-      await updateDoc(doc(db, 'users', userId), {
-        ...userData,
-        updatedAt: serverTimestamp()
-      });
-      return true;
-    } catch (error) {
-      console.error('Erro ao atualizar usuário:', error);
-      throw error;
-    }
-  },
+// ---------------------------------------------------------------- utilidades
 
-  // Buscar todos os usuários (para comunidade)
-  getAllUsers: async () => {
-    try {
-      const usersRef = collection(db, 'users');
-      const q = query(usersRef, orderBy('username', 'asc'));
-      const querySnapshot = await getDocs(q);
-      
-      const users = [];
-      querySnapshot.forEach((doc) => {
-        users.push({ id: doc.id, ...doc.data() });
-      });
-      
-      return users;
-    } catch (error) {
-      console.error('Erro ao buscar usuários:', error);
-      throw error;
-    }
-  },
+/** Converte Timestamp do Firestore em Date, tolerando documentos antigos. */
+function paraData(valor) {
+  if (!valor) return null;
+  if (typeof valor.toDate === 'function') return valor.toDate();
+  if (valor instanceof Date) return valor;
+  const parsed = new Date(valor);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
 
-  // Buscar usuário pelo email
-  getUserByEmail: async (email) => {
-    try {
-      const usersRef = collection(db, 'users');
-      const q = query(usersRef, where('email', '==', email));
-      const querySnapshot = await getDocs(q);
-      
-      if (!querySnapshot.empty) {
-        const doc = querySnapshot.docs[0];
-        return { id: doc.id, ...doc.data() };
-      }
-      return null;
-    } catch (error) {
-      console.error('Erro ao buscar usuário por email:', error);
-      throw error;
-    }
+/** Normaliza um snapshot de documento em objeto de aplicação. */
+function normalizar(snapshot) {
+  const dados = snapshot.data();
+  return {
+    id: snapshot.id,
+    ...dados,
+    createdAt: paraData(dados.createdAt),
+    updatedAt: paraData(dados.updatedAt),
+  };
+}
+
+/**
+ * Envolve uma operação com log consistente.
+ * Relança o erro: quem chamou é que decide o que mostrar na tela. Engolir
+ * o erro aqui faria a interface exibir "0 resultados" quando na verdade a
+ * consulta falhou.
+ */
+async function executar(rotulo, operacao) {
+  try {
+    return await operacao();
+  } catch (error) {
+    console.error(`[firestore] ${rotulo}:`, error);
+    throw error;
   }
+}
+
+// ------------------------------------------------------------------- usuários
+
+export const userService = {
+  async getUser(userId) {
+    return executar('getUser', async () => {
+      const snap = await getDoc(doc(db, 'users', userId));
+      return snap.exists() ? normalizar(snap) : null;
+    });
+  },
+
+  /**
+   * Atualiza o perfil. Só os campos abaixo são aceitos — a lista existe
+   * para o cliente nunca tentar escrever algo que as regras rejeitariam,
+   * o que derrubaria a escrita inteira.
+   */
+  async updateUser(userId, dados) {
+    return executar('updateUser', async () => {
+      const permitidos = {};
+
+      if (typeof dados.bio === 'string') {
+        permitidos.bio = limparTexto(dados.bio).slice(0, LIMITES.bio.max);
+      }
+      if (typeof dados.location === 'string') {
+        permitidos.location = limparTexto(dados.location).slice(0, LIMITES.local.max);
+      }
+      if (typeof dados.favoriteCharacter === 'string') {
+        permitidos.favoriteCharacter = dados.favoriteCharacter;
+      }
+      if (typeof dados.username === 'string') {
+        const nome = limparTexto(dados.username);
+        permitidos.username = nome;
+        permitidos.usernameLower = nome.toLowerCase();
+      }
+
+      permitidos.updatedAt = serverTimestamp();
+
+      await updateDoc(doc(db, 'users', userId), permitidos);
+      return permitidos;
+    });
+  },
 };
 
-// Serviço de Teorias
+// --------------------------------------------------------------------- posts
+
+const CATEGORIAS_VALIDAS = [
+  'characters',
+  'evas',
+  'plot',
+  'symbolism',
+  'endings',
+  'theories',
+  'analysis',
+];
+
 export const theoryService = {
-  // Buscar todas as teorias
-  getAllTheories: async (category = 'all', limit = null) => {
-    try {
-      const theoriesRef = collection(db, 'theories');
-      let q;
-      
-      if (category === 'all') {
-        q = limit 
-          ? query(theoriesRef, orderBy('createdAt', 'desc'), limit(limit))
-          : query(theoriesRef, orderBy('createdAt', 'desc'));
-      } else {
-        q = limit
-          ? query(
-              theoriesRef, 
-              where('category', '==', category),
-              orderBy('createdAt', 'desc'),
-              limit(limit)
-            )
-          : query(
-              theoriesRef, 
-              where('category', '==', category),
-              orderBy('createdAt', 'desc')
-            );
+  /**
+   * Lista posts com paginação por cursor.
+   *
+   * @param {object}  opcoes
+   * @param {string}  opcoes.categoria  'all' ou uma das CATEGORIAS_VALIDAS.
+   * @param {'recentes'|'populares'} opcoes.ordem
+   * @param {number}  opcoes.max        Quantidade por página.
+   * @param {object}  opcoes.cursor     Último DocumentSnapshot da página anterior.
+   *
+   * Devolve `{ itens, cursor, acabou }`. O cursor é passado de volta na
+   * chamada seguinte — é assim que se pagina no Firestore sem `offset`,
+   * que não existe e seria cobrado como leitura de tudo que foi pulado.
+   */
+  async listar({ categoria = 'all', ordem = 'recentes', max = 12, cursor = null } = {}) {
+    return executar('listar posts', async () => {
+      const campoOrdem = ordem === 'populares' ? 'likesCount' : 'createdAt';
+
+      const clausulas = [];
+      if (categoria !== 'all' && CATEGORIAS_VALIDAS.includes(categoria)) {
+        clausulas.push(where('category', '==', categoria));
       }
-      
-      const querySnapshot = await getDocs(q);
-      const theories = [];
-      
-      querySnapshot.forEach((doc) => {
-        theories.push({ 
-          id: doc.id, 
-          ...doc.data(),
-          createdAt: doc.data().createdAt?.toDate ? doc.data().createdAt.toDate() : new Date(),
-          updatedAt: doc.data().updatedAt?.toDate ? doc.data().updatedAt.toDate() : new Date()
-        });
-      });
-      
-      return theories;
-    } catch (error) {
-      console.error('Erro ao buscar teorias:', error);
-      throw error;
-    }
+      clausulas.push(orderBy(campoOrdem, 'desc'));
+      if (cursor) clausulas.push(startAfter(cursor));
+      clausulas.push(limit(max));
+
+      const snap = await getDocs(query(collection(db, 'theories'), ...clausulas));
+
+      return {
+        itens: snap.docs.map(normalizar),
+        cursor: snap.docs.at(-1) ?? null,
+        acabou: snap.docs.length < max,
+      };
+    });
   },
 
-  getPopularTheories: async (limit = 5) => {
-    try {
-      const theoriesRef = collection(db, 'theories');
-      const q = query(theoriesRef, orderBy('likesCount', 'desc'), limit(limit));
-      const querySnapshot = await getDocs(q);
-      
-      const theories = [];
-      querySnapshot.forEach((doc) => {
-        theories.push({ 
-          id: doc.id, 
-          ...doc.data(),
-          createdAt: doc.data().createdAt?.toDate ? doc.data().createdAt.toDate() : new Date()
-        });
-      });
-      
-      return theories;
-    } catch (error) {
-      console.error('Erro ao buscar teorias populares:', error);
-      throw error;
-    }
+  /** Posts em destaque da Home: os mais curtidos. */
+  async getDestaques(max = 6) {
+    return executar('getDestaques', async () => {
+      const snap = await getDocs(
+        query(collection(db, 'theories'), orderBy('likesCount', 'desc'), limit(max))
+      );
+      return snap.docs.map(normalizar);
+    });
   },
 
-  getTheoryById: async (theoryId) => {
-    try {
-      const theoryDoc = await getDoc(doc(db, 'theories', theoryId));
-      if (theoryDoc.exists()) {
-        const theory = theoryDoc.data();
-        return { 
-          id: theoryDoc.id, 
-          ...theory,
-          createdAt: theory.createdAt?.toDate ? theory.createdAt.toDate() : new Date(),
-          updatedAt: theory.updatedAt?.toDate ? theory.updatedAt.toDate() : new Date()
-        };
-      }
-      return null;
-    } catch (error) {
-      console.error('Erro ao buscar teoria:', error);
-      throw error;
-    }
+  async getById(theoryId) {
+    return executar('getById', async () => {
+      const snap = await getDoc(doc(db, 'theories', theoryId));
+      return snap.exists() ? normalizar(snap) : null;
+    });
   },
 
-  createTheory: async (theoryData) => {
-    try {
-      const docRef = await addDoc(collection(db, 'theories'), {
-        ...theoryData,
+  async getDoAutor(userId, max = 20) {
+    return executar('getDoAutor', async () => {
+      const snap = await getDocs(
+        query(
+          collection(db, 'theories'),
+          where('authorId', '==', userId),
+          orderBy('createdAt', 'desc'),
+          limit(max)
+        )
+      );
+      return snap.docs.map(normalizar);
+    });
+  },
+
+  /**
+   * Cria um post.
+   *
+   * Os contadores nascem em zero e o `createdAt` vem do servidor — as
+   * regras exigem exatamente isso, então enviar qualquer outra coisa faz
+   * a escrita ser rejeitada.
+   */
+  async criar({ title, content, category, authorId, authorName }) {
+    return executar('criar post', async () => {
+      const titulo = limparTexto(title);
+      const corpo = limparTexto(content);
+
+      const ref = await addDoc(collection(db, 'theories'), {
+        title: titulo,
+        content: corpo,
+        excerpt: corpo.slice(0, 180),
+        category: CATEGORIAS_VALIDAS.includes(category) ? category : 'theories',
+        authorId,
+        authorName,
+        authorInitial: (authorName?.charAt(0) || 'P').toUpperCase(),
         likes: [],
-        commentsCount: 0,
         likesCount: 0,
+        commentsCount: 0,
         views: 0,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
+        updatedAt: serverTimestamp(),
       });
-      
-      return { 
-        id: docRef.id, 
-        ...theoryData,
-        likes: [],
-        commentsCount: 0,
-        likesCount: 0,
-        views: 0
-      };
-    } catch (error) {
-      console.error('Erro ao criar teoria:', error);
-      throw error;
-    }
+
+      return ref.id;
+    });
   },
 
-  updateTheory: async (theoryId, theoryData) => {
-    try {
+  async atualizar(theoryId, { title, content, category }) {
+    return executar('atualizar post', async () => {
+      const corpo = limparTexto(content);
       await updateDoc(doc(db, 'theories', theoryId), {
-        ...theoryData,
-        updatedAt: serverTimestamp()
+        title: limparTexto(title),
+        content: corpo,
+        excerpt: corpo.slice(0, 180),
+        category,
+        updatedAt: serverTimestamp(),
       });
-      return true;
-    } catch (error) {
-      console.error('Erro ao atualizar teoria:', error);
-      throw error;
-    }
+    });
   },
 
-  deleteTheory: async (theoryId) => {
-    try {
-      await deleteDoc(doc(db, 'theories', theoryId));
-      return true;
-    } catch (error) {
-      console.error('Erro ao excluir teoria:', error);
-      throw error;
-    }
+  async excluir(theoryId) {
+    return executar('excluir post', () => deleteDoc(doc(db, 'theories', theoryId)));
   },
 
-  toggleLike: async (theoryId, userId) => {
-    try {
-      const theoryRef = doc(db, 'theories', theoryId);
-      const theoryDoc = await getDoc(theoryRef);
-      
-      if (theoryDoc.exists()) {
-        const theory = theoryDoc.data();
-        const likes = theory.likes || [];
-        
-        if (likes.includes(userId)) {
-          await updateDoc(theoryRef, {
-            likes: arrayRemove(userId),
-            likesCount: (theory.likesCount || 0) - 1
-          });
-          return { liked: false, likesCount: (theory.likesCount || 0) - 1 };
-        } else {
-          await updateDoc(theoryRef, {
-            likes: arrayUnion(userId),
-            likesCount: (theory.likesCount || 0) + 1
-          });
-          return { liked: true, likesCount: (theory.likesCount || 0) + 1 };
-        }
-      }
-      return null;
-    } catch (error) {
-      console.error('Erro ao curtir teoria:', error);
-      throw error;
-    }
-  },
+  /**
+   * Alterna a curtida.
+   *
+   * Grava em dois lugares, num batch atômico:
+   *   - `theories/{id}/likes/{uid}` — fonte de verdade, um doc por pessoa.
+   *     Permite recontar tudo do zero se o contador dessincronizar.
+   *   - `theories/{id}.likesCount`  — o número exibido, via increment().
+   *
+   * O `jaCurtido` vem de quem chamou (que já tem o array em mãos), para
+   * não gastar uma leitura extra só para descobrir o estado atual.
+   */
+  async alternarCurtida(theoryId, userId, jaCurtido) {
+    return executar('alternar curtida', async () => {
+      const batch = writeBatch(db);
+      const postRef = doc(db, 'theories', theoryId);
+      const curtidaRef = doc(db, 'theories', theoryId, 'likes', userId);
 
-  hasUserLiked: async (theoryId, userId) => {
-    try {
-      const theoryDoc = await getDoc(doc(db, 'theories', theoryId));
-      if (theoryDoc.exists()) {
-        const theory = theoryDoc.data();
-        return (theory.likes || []).includes(userId);
-      }
-      return false;
-    } catch (error) {
-      console.error('Erro ao verificar like:', error);
-      throw error;
-    }
-  },
-
-  incrementViews: async (theoryId) => {
-    try {
-      const theoryRef = doc(db, 'theories', theoryId);
-      const theoryDoc = await getDoc(theoryRef);
-      
-      if (theoryDoc.exists()) {
-        const theory = theoryDoc.data();
-        await updateDoc(theoryRef, {
-          views: (theory.views || 0) + 1
+      if (jaCurtido) {
+        batch.delete(curtidaRef);
+        batch.update(postRef, {
+          likes: arrayRemove(userId),
+          likesCount: increment(-1),
         });
-        return true;
-      }
-      return false;
-    } catch (error) {
-      console.error('Erro ao incrementar visualizações:', error);
-      throw error;
-    }
-  },
-
-  addComment: async (theoryId, commentData) => {
-    try {
-      const commentsRef = collection(db, 'theories', theoryId, 'comments');
-      const commentRef = await addDoc(commentsRef, {
-        ...commentData,
-        createdAt: serverTimestamp()
-      });
-      
-      // Atualizar contador de comentários
-      const theoryRef = doc(db, 'theories', theoryId);
-      const theoryDoc = await getDoc(theoryRef);
-      
-      if (theoryDoc.exists()) {
-        const theory = theoryDoc.data();
-        await updateDoc(theoryRef, {
-          commentsCount: (theory.commentsCount || 0) + 1
+      } else {
+        batch.set(curtidaRef, { userId, createdAt: serverTimestamp() });
+        batch.update(postRef, {
+          likes: arrayUnion(userId),
+          likesCount: increment(1),
         });
       }
-      
-      return { 
-        id: commentRef.id, 
-        ...commentData,
-        createdAt: new Date()
-      };
+
+      await batch.commit();
+      return !jaCurtido;
+    });
+  },
+
+  /**
+   * Incrementa visualizações. Falha em silêncio de propósito: se a regra
+   * bloquear ou a rede cair, contar view é irrelevante perto de quebrar a
+   * leitura do post para o usuário.
+   */
+  async registrarVisualizacao(theoryId) {
+    try {
+      await updateDoc(doc(db, 'theories', theoryId), { views: increment(1) });
     } catch (error) {
-      console.error('Erro ao adicionar comentário:', error);
-      throw error;
+      console.debug('[firestore] visualização não registrada:', error.code);
     }
   },
 
-  getComments: async (theoryId, limit = null) => {
-    try {
-      const commentsRef = collection(db, 'theories', theoryId, 'comments');
-      let q = query(commentsRef, orderBy('createdAt', 'desc'));
-      
-      if (limit) {
-        q = query(commentsRef, orderBy('createdAt', 'desc'), limit(limit));
-      }
-      
-      const querySnapshot = await getDocs(q);
-      const comments = [];
-      
-      querySnapshot.forEach((doc) => {
-        comments.push({ 
-          id: doc.id, 
-          ...doc.data(),
-          createdAt: doc.data().createdAt?.toDate ? doc.data().createdAt.toDate() : new Date()
-        });
-      });
-      
-      return comments;
-    } catch (error) {
-      console.error('Erro ao buscar comentários:', error);
-      throw error;
-    }
+  // ------------------------------------------------------------ comentários
+
+  async getComentarios(theoryId, max = 50) {
+    return executar('getComentarios', async () => {
+      const snap = await getDocs(
+        query(
+          collection(db, 'theories', theoryId, 'comments'),
+          orderBy('createdAt', 'desc'),
+          limit(max)
+        )
+      );
+      return snap.docs.map(normalizar);
+    });
   },
 
-  getUserTheories: async (userId) => {
-    try {
-      const theoriesRef = collection(db, 'theories');
-      const q = query(theoriesRef, where('authorId', '==', userId), orderBy('createdAt', 'desc'));
-      const querySnapshot = await getDocs(q);
-      
-      const theories = [];
-      querySnapshot.forEach((doc) => {
-        theories.push({ 
-          id: doc.id, 
-          ...doc.data(),
-          createdAt: doc.data().createdAt?.toDate ? doc.data().createdAt.toDate() : new Date()
-        });
+  async comentar(theoryId, { content, authorId, authorName }) {
+    return executar('comentar', async () => {
+      const texto = limparTexto(content);
+      const batch = writeBatch(db);
+
+      const comentarioRef = doc(collection(db, 'theories', theoryId, 'comments'));
+      batch.set(comentarioRef, {
+        content: texto,
+        authorId,
+        authorName,
+        authorInitial: (authorName?.charAt(0) || 'P').toUpperCase(),
+        createdAt: serverTimestamp(),
       });
-      
-      return theories;
-    } catch (error) {
-      console.error('Erro ao buscar teorias do usuário:', error);
-      throw error;
-    }
-  }
+
+      batch.update(doc(db, 'theories', theoryId), {
+        commentsCount: increment(1),
+      });
+
+      await batch.commit();
+      return comentarioRef.id;
+    });
+  },
+
+  /** Marca que o usuário já viu/curtiu — usado para hidratar a UI. */
+  async curtiu(theoryId, userId) {
+    const snap = await getDoc(doc(db, 'theories', theoryId, 'likes', userId));
+    return snap.exists();
+  },
 };
+
+// -------------------------------------------------------------- estatísticas
 
 export const statsService = {
-  // Buscar contagem total de usuários
-  getTotalUsers: async () => {
-    try {
-      const usersRef = collection(db, 'users');
-      const snapshot = await getDocs(usersRef);
-      return snapshot.size;
-    } catch (error) {
-      console.error('Erro ao contar usuários:', error);
-      throw error;
-    }
-  },
+  /**
+   * Números da Home.
+   *
+   * `getCountFromServer` faz a contagem no servidor e devolve só o total,
+   * custando 1 leitura por agregação em vez de 1 por documento. Antes
+   * isso aqui baixava a coleção inteira cinco vezes seguidas.
+   *
+   * As somas (curtidas/comentários totais) não têm agregação nativa de
+   * SUM no SDK web em todos os planos, então lemos uma amostra dos posts
+   * mais recentes. É uma estimativa — e está rotulada como tal na
+   * interface. Para número exato, o caminho é manter um documento
+   * `stats/global` atualizado por Cloud Function.
+   */
+  async getResumo({ amostra = 100 } = {}) {
+    return executar('getResumo', async () => {
+      const posts = collection(db, 'theories');
 
-  getTotalTheories: async () => {
-    try {
-      const theoriesRef = collection(db, 'theories');
-      const snapshot = await getDocs(theoriesRef);
-      return snapshot.size;
-    } catch (error) {
-      console.error('Erro ao contar teorias:', error);
-      throw error;
-    }
-  },
-
-  getTotalLikes: async () => {
-    try {
-      const theoriesRef = collection(db, 'theories');
-      const snapshot = await getDocs(theoriesRef);
-      
-      let totalLikes = 0;
-      snapshot.forEach((doc) => {
-        const theory = doc.data();
-        totalLikes += theory.likesCount || 0;
-      });
-      
-      return totalLikes;
-    } catch (error) {
-      console.error('Erro ao contar curtidas:', error);
-      throw error;
-    }
-  },
-
-  getTotalComments: async () => {
-    try {
-      const theoriesRef = collection(db, 'theories');
-      const snapshot = await getDocs(theoriesRef);
-      
-      let totalComments = 0;
-      snapshot.forEach((doc) => {
-        const theory = doc.data();
-        totalComments += theory.commentsCount || 0;
-      });
-      
-      return totalComments;
-    } catch (error) {
-      console.error('Erro ao contar comentários:', error);
-      throw error;
-    }
-  },
-
-  getTotalViews: async () => {
-    try {
-      const theoriesRef = collection(db, 'theories');
-      const snapshot = await getDocs(theoriesRef);
-      
-      let totalViews = 0;
-      snapshot.forEach((doc) => {
-        const theory = doc.data();
-        totalViews += theory.views || 0;
-      });
-      
-      return totalViews;
-    } catch (error) {
-      console.error('Erro ao contar visualizações:', error);
-      throw error;
-    }
-  },
-
-  getAllStats: async () => {
-    try {
-      const [users, theories, likes, comments, views] = await Promise.all([
-        statsService.getTotalUsers(),
-        statsService.getTotalTheories(),
-        statsService.getTotalLikes(),
-        statsService.getTotalComments(),
-        statsService.getTotalViews()
+      const [usuarios, totalPosts, recentes] = await Promise.all([
+        getCountFromServer(collection(db, 'users')),
+        getCountFromServer(posts),
+        getDocs(query(posts, orderBy('createdAt', 'desc'), limit(amostra))),
       ]);
-      
-      return { 
-        users, 
-        theories, 
-        likes, 
-        comments, 
-        views,
-        engagement: theories > 0 ? ((likes + comments) / theories).toFixed(1) : 0
-      };
-    } catch (error) {
-      console.error('Erro ao buscar estatísticas:', error);
-      throw error;
-    }
-  },
 
-  getRecentActivity: async (days = 7) => {
-    try {
-      const theoriesRef = collection(db, 'theories');
-      const snapshot = await getDocs(theoriesRef);
-      
-      const now = new Date();
-      const pastDate = new Date(now.getTime() - (days * 24 * 60 * 60 * 1000));
-      
-      let recentTheories = 0;
-      let recentLikes = 0;
-      let recentComments = 0;
-      
-      snapshot.forEach((doc) => {
-        const theory = doc.data();
-        const theoryDate = theory.createdAt?.toDate ? theory.createdAt.toDate() : new Date();
-        
-        if (theoryDate >= pastDate) {
-          recentTheories++;
-          recentLikes += theory.likesCount || 0;
-          recentComments += theory.commentsCount || 0;
-        }
+      let curtidas = 0;
+      let comentarios = 0;
+      let visualizacoes = 0;
+      let ultimaSemana = 0;
+
+      const corte = Date.now() - 7 * 24 * 60 * 60 * 1000;
+
+      recentes.forEach((snap) => {
+        const d = snap.data();
+        curtidas += d.likesCount ?? 0;
+        comentarios += d.commentsCount ?? 0;
+        visualizacoes += d.views ?? 0;
+
+        const criado = paraData(d.createdAt);
+        if (criado && criado.getTime() >= corte) ultimaSemana += 1;
       });
-      
+
+      const total = totalPosts.data().count;
+
       return {
-        recentTheories,
-        recentLikes,
-        recentComments,
-        period: `${days} dias`
+        usuarios: usuarios.data().count,
+        posts: total,
+        curtidas,
+        comentarios,
+        visualizacoes,
+        ultimaSemana,
+        // Sinaliza que as somas vieram de amostra, não da coleção toda.
+        estimado: total > amostra,
       };
-    } catch (error) {
-      console.error('Erro ao buscar atividade recente:', error);
-      throw error;
-    }
-  }
+    });
+  },
 };
 
-export const postService = {
-  getAllPosts: async (limit = null) => {
-    try {
-      const postsRef = collection(db, 'posts');
-      let q = query(postsRef, orderBy('createdAt', 'desc'));
-      
-      if (limit) {
-        q = query(postsRef, orderBy('createdAt', 'desc'), limit(limit));
-      }
-      
-      const querySnapshot = await getDocs(q);
-      const posts = [];
-      
-      querySnapshot.forEach((doc) => {
-        posts.push({ 
-          id: doc.id, 
-          ...doc.data(),
-          createdAt: doc.data().createdAt?.toDate ? doc.data().createdAt.toDate() : new Date()
-        });
-      });
-      
-      return posts;
-    } catch (error) {
-      console.error('Erro ao buscar posts:', error);
-      throw error;
-    }
-  },
+/**
+ * Repara `likesCount` a partir da subcoleção `likes`, que é a fonte de
+ * verdade. Só admins conseguem rodar (as regras bloqueiam o resto).
+ * Deixado aqui para o caso de os contadores dessincronizarem — por
+ * exemplo, se documentos antigos foram criados antes destas regras.
+ */
+export async function recontarCurtidas(theoryId) {
+  const total = await getCountFromServer(collection(db, 'theories', theoryId, 'likes'));
+  await setDoc(
+    doc(db, 'theories', theoryId),
+    { likesCount: total.data().count },
+    { merge: true }
+  );
+  return total.data().count;
+}
 
-  createPost: async (postData) => {
-    try {
-      const docRef = await addDoc(collection(db, 'posts'), {
-        ...postData,
-        likes: [],
-        comments: [],
-        likesCount: 0,
-        commentsCount: 0,
-        createdAt: serverTimestamp()
-      });
-      
-      return { 
-        id: docRef.id, 
-        ...postData,
-        likes: [],
-        likesCount: 0,
-        commentsCount: 0,
-        createdAt: new Date()
-      };
-    } catch (error) {
-      console.error('Erro ao criar post:', error);
-      throw error;
-    }
-  },
-
-  likePost: async (postId, userId) => {
-    try {
-      const postRef = doc(db, 'posts', postId);
-      const postDoc = await getDoc(postRef);
-      
-      if (postDoc.exists()) {
-        const post = postDoc.data();
-        await updateDoc(postRef, {
-          likes: arrayUnion(userId),
-          likesCount: (post.likesCount || 0) + 1
-        });
-        return true;
-      }
-      return false;
-    } catch (error) {
-      console.error('Erro ao curtir post:', error);
-      throw error;
-    }
-  }
-};
-
-export const wallpaperService = {
-  getWallpapers: async (category = 'all', limit = null) => {
-    try {
-      const wallpapersRef = collection(db, 'wallpapers');
-      let q;
-      
-      if (category === 'all') {
-        q = limit
-          ? query(wallpapersRef, orderBy('createdAt', 'desc'), limit(limit))
-          : query(wallpapersRef, orderBy('createdAt', 'desc'));
-      } else {
-        q = limit
-          ? query(
-              wallpapersRef, 
-              where('category', '==', category),
-              orderBy('createdAt', 'desc'),
-              limit(limit)
-            )
-          : query(
-              wallpapersRef, 
-              where('category', '==', category),
-              orderBy('createdAt', 'desc')
-            );
-      }
-      
-      const querySnapshot = await getDocs(q);
-      const wallpapers = [];
-      
-      querySnapshot.forEach((doc) => {
-        wallpapers.push({ 
-          id: doc.id, 
-          ...doc.data(),
-          createdAt: doc.data().createdAt?.toDate ? doc.data().createdAt.toDate() : new Date()
-        });
-      });
-      
-      return wallpapers;
-    } catch (error) {
-      console.error('Erro ao buscar wallpapers:', error);
-      throw error;
-    }
-  },
-
-  getWallpaperById: async (wallpaperId) => {
-    try {
-      const wallpaperDoc = await getDoc(doc(db, 'wallpapers', wallpaperId));
-      if (wallpaperDoc.exists()) {
-        return { 
-          id: wallpaperDoc.id, 
-          ...wallpaperDoc.data(),
-          createdAt: wallpaperDoc.data().createdAt?.toDate ? wallpaperDoc.data().createdAt.toDate() : new Date()
-        };
-      }
-      return null;
-    } catch (error) {
-      console.error('Erro ao buscar wallpaper:', error);
-      throw error;
-    }
-  },
-
-  addDownload: async (wallpaperId) => {
-    try {
-      const wallpaperRef = doc(db, 'wallpapers', wallpaperId);
-      const wallpaperDoc = await getDoc(wallpaperRef);
-      
-      if (wallpaperDoc.exists()) {
-        const wallpaper = wallpaperDoc.data();
-        await updateDoc(wallpaperRef, {
-          downloads: (wallpaper.downloads || 0) + 1,
-          lastDownloaded: serverTimestamp()
-        });
-        return true;
-      }
-      return false;
-    } catch (error) {
-      console.error('Erro ao registrar download:', error);
-      throw error;
-    }
-  },
-
-  addWallpaper: async (wallpaperData) => {
-    try {
-      const docRef = await addDoc(collection(db, 'wallpapers'), {
-        ...wallpaperData,
-        downloads: 0,
-        likes: 0,
-        createdAt: serverTimestamp()
-      });
-      
-      return { 
-        id: docRef.id, 
-        ...wallpaperData,
-        downloads: 0,
-        likes: 0,
-        createdAt: new Date()
-      };
-    } catch (error) {
-      console.error('Erro ao adicionar wallpaper:', error);
-      throw error;
-    }
-  }
-};
-
-export const notificationService = {
-  createNotification: async (notificationData) => {
-    try {
-      const docRef = await addDoc(collection(db, 'notifications'), {
-        ...notificationData,
-        read: false,
-        createdAt: serverTimestamp()
-      });
-      return { id: docRef.id, ...notificationData };
-    } catch (error) {
-      console.error('Erro ao criar notificação:', error);
-      throw error;
-    }
-  },
-
-  getUserNotifications: async (userId) => {
-    try {
-      const notificationsRef = collection(db, 'notifications');
-      const q = query(
-        notificationsRef, 
-        where('userId', '==', userId),
-        orderBy('createdAt', 'desc')
-      );
-      const querySnapshot = await getDocs(q);
-      
-      const notifications = [];
-      querySnapshot.forEach((doc) => {
-        notifications.push({ 
-          id: doc.id, 
-          ...doc.data(),
-          createdAt: doc.data().createdAt?.toDate ? doc.data().createdAt.toDate() : new Date()
-        });
-      });
-      
-      return notifications;
-    } catch (error) {
-      console.error('Erro ao buscar notificações:', error);
-      throw error;
-    }
-  },
-
-  markAsRead: async (notificationId) => {
-    try {
-      await updateDoc(doc(db, 'notifications', notificationId), {
-        read: true,
-        readAt: serverTimestamp()
-      });
-      return true;
-    } catch (error) {
-      console.error('Erro ao marcar notificação como lida:', error);
-      throw error;
-    }
-  }
-};
-
-export const characterService = {
-  getAllCharacters: async () => {
-    try {
-      const charactersRef = collection(db, 'characters');
-      const q = query(charactersRef, orderBy('name', 'asc'));
-      const querySnapshot = await getDocs(q);
-      
-      const characters = [];
-      querySnapshot.forEach((doc) => {
-        characters.push({ id: doc.id, ...doc.data() });
-      });
-      
-      return characters;
-    } catch (error) {
-      console.error('Erro ao buscar personagens:', error);
-      throw error;
-    }
-  },
-
-  getCharacterById: async (characterId) => {
-    try {
-      const characterDoc = await getDoc(doc(db, 'characters', characterId));
-      if (characterDoc.exists()) {
-        return { id: characterDoc.id, ...characterDoc.data() };
-      }
-      return null;
-    } catch (error) {
-      console.error('Erro ao buscar personagem:', error);
-      throw error;
-    }
-  },
-
-  addCharacter: async (characterData) => {
-    try {
-      const docRef = await addDoc(collection(db, 'characters'), characterData);
-      return { id: docRef.id, ...characterData };
-    } catch (error) {
-      console.error('Erro ao adicionar personagem:', error);
-      throw error;
-    }
-  }
-};
-
-export const categoryService = {
-  // Buscar todas as categorias
-  getAllCategories: async () => {
-    try {
-      const categoriesRef = collection(db, 'categories');
-      const querySnapshot = await getDocs(categoriesRef);
-      
-      const categories = [];
-      querySnapshot.forEach((doc) => {
-        categories.push({ id: doc.id, ...doc.data() });
-      });
-      
-      return categories;
-    } catch (error) {
-      console.error('Erro ao buscar categorias:', error);
-      throw error;
-    }
-  },
-
-  getCategoryStats: async () => {
-    try {
-      const categories = await categoryService.getAllCategories();
-      const theories = await theoryService.getAllTheories();
-      
-      const stats = {};
-      categories.forEach(category => {
-        stats[category.id] = {
-          name: category.name,
-          count: theories.filter(t => t.category === category.id).length,
-          color: category.color || '#ff1744'
-        };
-      });
-      
-      return stats;
-    } catch (error) {
-      console.error('Erro ao buscar estatísticas de categoria:', error);
-      throw error;
-    }
-  }
-};
-
-const getCommentsCount = async (theoryId) => {
-  const comments = await theoryService.getComments(theoryId);
-  return comments.length;
-};
-
-export default {
-  userService,
-  theoryService,
-  statsService,
-  postService,
-  wallpaperService,
-  notificationService,
-  characterService,
-  categoryService
-};
+export { CATEGORIAS_VALIDAS };

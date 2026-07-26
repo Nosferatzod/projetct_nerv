@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+
+    <title>NERV — Comunidade Evangelion</title>
+    <meta
+      name="description"
+      content="Arquivo NERV: timeline completa, episódios, análises, wallpapers e edits de Neon Genesis Evangelion. Comunidade brasileira."
+    />
+    <meta name="author" content="Nosferatzod" />
+    <meta name="theme-color" content="#0A0A0B" />
+    <meta name="color-scheme" content="dark" />
+
+    <!-- Ícones -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/logo192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- Open Graph / redes sociais -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="NERV" />
+    <meta property="og:title" content="NERV — Comunidade Evangelion" />
+    <meta
+      property="og:description"
+      content="Timeline, episódios, análises, wallpapers e edits de Neon Genesis Evangelion."
+    />
+    <meta property="og:image" content="/og-cover.svg" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Fontes -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700;900&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!--
+      Pintura inicial: o fundo é aplicado antes do CSS do bundle carregar,
+      senão o navegador mostra um flash branco antes do tema escuro entrar.
+    -->
+    <style>
+      html { background: #0a0a0b; }
+      body { margin: 0; background: #0a0a0b; color: #e8e6e3; }
+      #root { min-height: 100vh; }
+      .boot-screen {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        gap: 12px;
+        text-align: center;
+        font-family: 'IBM Plex Mono', ui-monospace, monospace;
+        font-size: 12px;
+        letter-spacing: 0.28em;
+        color: #ff6b1a;
+        text-transform: uppercase;
+      }
+      .boot-screen span { color: #6b6560; letter-spacing: 0.2em; }
+    </style>
+  </head>
+
+  <body>
+    <noscript>
+      Este site precisa de JavaScript habilitado. / このサイトは JavaScript が必要です。
+    </noscript>
+
+    <div id="root">
+      <!-- Substituído assim que o React monta. -->
+      <div class="boot-screen">
+        NERV
+        <span>inicializando MAGI…</span>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

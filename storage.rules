@@ -1,0 +1,58 @@
+rules_version = '2';
+
+// ============================================================================
+// NERV — Regras do Cloud Storage
+//
+// Publicar:  firebase deploy --only storage
+//
+// Sem estas regras o bucket fica aberto: qualquer pessoa consegue subir
+// arquivos de qualquer tamanho e usar o seu projeto como hospedagem grátis,
+// na sua conta de cobrança.
+// ============================================================================
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function autenticado() {
+      return request.auth != null;
+    }
+
+    function ehImagem() {
+      return request.resource.contentType.matches('image/(jpeg|png|webp|avif|gif)');
+    }
+
+    function ateMB(mb) {
+      return request.resource.size < mb * 1024 * 1024;
+    }
+
+    // Avatares: cada pessoa escreve só na própria pasta.
+    match /avatars/{uid}/{arquivo} {
+      allow read: if true;
+      allow write: if autenticado()
+        && request.auth.uid == uid
+        && ehImagem()
+        && ateMB(2);
+    }
+
+    // Envios da comunidade.
+    match /uploads/{uid}/{arquivo} {
+      allow read: if true;
+      allow write: if autenticado()
+        && request.auth.uid == uid
+        && ehImagem()
+        && ateMB(8);
+    }
+
+    // Conteúdo curado (wallpapers, thumbnails): leitura pública, escrita
+    // apenas pelo console / credencial de servidor.
+    match /public/{caminho=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Nega o resto.
+    match /{caminho=**} {
+      allow read, write: if false;
+    }
+  }
+}

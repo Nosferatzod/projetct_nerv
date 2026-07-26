@@ -1,0 +1,69 @@
+.nerv-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  color: inherit;
+  text-decoration: none;
+  line-height: 1;
+}
+
+.nerv-logo__mark {
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.nerv-logo__leaf {
+  fill: var(--nerv-red);
+  transition: fill var(--dur-normal) var(--ease-out);
+}
+
+.nerv-logo__spine {
+  fill: var(--nerv-amber);
+}
+
+.nerv-logo__ticks {
+  fill: var(--nerv-amber);
+  opacity: 0.4;
+}
+
+.nerv-logo__base {
+  fill: var(--nerv-red-deep);
+}
+
+.nerv-logo__type {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+}
+
+.nerv-logo__word {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 1.5em;
+  letter-spacing: 0.16em;
+  /* O tracking abre um vão à direita da última letra; o recuo
+     compensa para o bloco parecer opticamente centrado. */
+  margin-right: -0.16em;
+  color: var(--text-primary);
+  text-transform: uppercase;
+}
+
+.nerv-logo__kana {
+  font-family: var(--font-jp);
+  font-size: 0.5em;
+  letter-spacing: 0.24em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Realce no hover quando a logo é um link. */
+a:hover > .nerv-logo .nerv-logo__leaf,
+.nerv-logo:hover .nerv-logo__leaf {
+  fill: var(--nerv-amber);
+}
+
+@media (max-width: 640px) {
+  .nerv-logo__kana {
+    display: none;
+  }
+}
